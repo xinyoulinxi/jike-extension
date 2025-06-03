@@ -1,0 +1,21 @@
+{
+  "name": "jike-desktop",
+  "version": "1.0.0",
+  "description": "即刻桌面端客户端",
+  "main": "src/main.js",
+  "scripts": {
+    "start": "electron .",
+    "dev": "electron . --dev"
+  },
+  "keywords": [
+    "jike",
+    "electron",
+    "desktop",
+    "即刻"
+  ],
+  "author": "Your Name",
+  "license": "MIT",
+  "devDependencies": {
+    "electron": "^22.0.0"
+  }
+} 
