@@ -78,5 +78,31 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     });
     
+    // 确保右键菜单正常工作
+    document.addEventListener('contextmenu', (event) => {
+      // 不阻止右键菜单，让网页正常处理
+      // 这里什么都不做，保持默认行为
+      console.log('右键菜单事件被触发:', event);
+    });
+    
+    // 尝试重新启用右键菜单（如果被禁用）
+    setTimeout(() => {
+      // 移除可能的右键菜单禁用
+      document.oncontextmenu = null;
+      document.onselectstart = null;
+      document.ondragstart = null;
+      
+      // 移除所有可能阻止右键菜单的事件监听器
+      const events = ['contextmenu', 'selectstart', 'dragstart'];
+      events.forEach(eventType => {
+        document.removeEventListener(eventType, function(e) {
+          e.preventDefault();
+          return false;
+        });
+      });
+      
+      console.log('已尝试重新启用右键菜单');
+    }, 2000);
+    
   }, 1000);
 }); 

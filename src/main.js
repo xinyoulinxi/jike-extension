@@ -142,6 +142,12 @@ function createWindow() {
     console.error('页面加载失败:', errorCode, errorDescription, validatedURL);
   });
 
+  // 确保网页右键菜单正常工作
+  mainWindow.webContents.on('context-menu', (event, params) => {
+    // 不阻止默认的右键菜单行为，让网页自己处理
+    // 这里什么都不做，保持默认行为
+  });
+
   // 保存窗口状态
   mainWindow.on('close', (event) => {
     if (!isQuitting) {

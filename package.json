@@ -3,6 +3,9 @@
   "version": "1.0.0",
   "description": "即刻桌面端客户端",
   "main": "src/main.js",
+  "bin": {
+    "jike-desktop": "./start.js"
+  },
   "scripts": {
     "start": "electron .",
     "dev": "electron . --dev"
