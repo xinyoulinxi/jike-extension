@@ -92,6 +92,11 @@ function createWindow() {
     isVertical: true
   });
 
+  // 确保图标路径正确
+  const iconPath = path.join(__dirname, '../assets/icon.icns');
+  console.log('应用图标路径:', iconPath);
+  console.log('图标文件是否存在:', fs.existsSync(iconPath));
+
   mainWindow = new BrowserWindow({
     width: windowState.width,
     height: windowState.height,
@@ -105,7 +110,7 @@ function createWindow() {
       // 设置用户代理
       userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36'
     },
-    icon: path.join(__dirname, '../assets/icon.png'),
+    icon: iconPath,
     titleBarStyle: 'default',
     show: false
   });

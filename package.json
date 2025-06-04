@@ -10,6 +10,28 @@
     "start": "electron .",
     "dev": "electron . --dev"
   },
+  "build": {
+    "appId": "com.jike.desktop",
+    "productName": "即刻桌面端",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "src/**/*",
+      "assets/**/*",
+      "package.json"
+    ],
+    "mac": {
+      "icon": "assets/icon.icns",
+      "category": "public.app-category.social-networking"
+    },
+    "win": {
+      "icon": "assets/icon-512.png"
+    },
+    "linux": {
+      "icon": "assets/icon-512.png"
+    }
+  },
   "keywords": [
     "jike",
     "electron",

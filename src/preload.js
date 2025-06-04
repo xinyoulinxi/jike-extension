@@ -91,12 +91,47 @@ function createUserPreviewCard() {
     }
   });
 
+  // 全局鼠标移动事件，用于精确控制预览卡片的显示
+  document.addEventListener('mousemove', (e) => {
+    if (!previewCard.classList.contains('show')) {
+      return;
+    }
+    
+    // 检查鼠标是否在预览卡片上
+    const cardRect = previewCard.getBoundingClientRect();
+    const isOverCard = e.clientX >= cardRect.left && 
+                      e.clientX <= cardRect.right && 
+                      e.clientY >= cardRect.top && 
+                      e.clientY <= cardRect.bottom;
+    
+    // 检查鼠标是否在头像链接上
+    const avatarLink = e.target.closest('a[href*="/u/"]');
+    const isOverAvatar = avatarLink && isAvatarLink(avatarLink);
+    
+    if (isOverCard || isOverAvatar) {
+      // 鼠标在卡片上或头像上，清除隐藏定时器
+      clearHideTimeout();
+    } else {
+      // 鼠标不在卡片或头像上，开始隐藏倒计时
+      if (!hideTimeout) {
+        hideTimeout = setTimeout(() => {
+          hidePreview();
+        }, 300);
+      }
+    }
+  });
+
   previewCard.addEventListener('mouseenter', () => {
     clearHideTimeout();
   });
 
   previewCard.addEventListener('mouseleave', () => {
-    hidePreview();
+    // 不立即隐藏，让mousemove事件处理
+    if (!hideTimeout) {
+      hideTimeout = setTimeout(() => {
+        hidePreview();
+      }, 100);
+    }
   });
   
   // 判断是否是头像链接
@@ -191,7 +226,7 @@ function createUserPreviewCard() {
     
     try {
       const userData = await fetchUserData(uid);
-      showUserData(userData);
+      showUserData(userData, uid);
     } catch (error) {
       console.error('获取用户数据失败:', error);
       showError('加载用户信息失败');
@@ -510,7 +545,7 @@ function createUserPreviewCard() {
   }
   
   // 显示用户数据
-  function showUserData(userData) {
+  function showUserData(userData, uid) {
     previewCard.querySelector('.preview-loading').style.display = 'none';
     
     const contentDiv = document.createElement('div');
@@ -524,7 +559,7 @@ function createUserPreviewCard() {
     
     contentDiv.innerHTML = `
       <div class="preview-header">
-        ${userData.avatar ? `<img src="${userData.avatar}" alt="avatar" class="preview-avatar">` : ''}
+        ${userData.avatar ? `<img src="${userData.avatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : ''}
         <div class="preview-user-info">
           <div class="preview-name">
             ${userData.name}
@@ -567,26 +602,26 @@ function createUserPreviewCard() {
         ` : ''}
       </div>
       
-      ${userData.bio ? `<div class="preview-bio">${userData.bio}</div>` : ''}
+      ${userData.bio ? `<div class="preview-bio selectable">${userData.bio}</div>` : ''}
       
       ${userData.profileInfo.occupation ? `
         <div class="profile-detail">
           <span class="detail-icon">💼</span>
-          <span class="detail-text">${userData.profileInfo.occupation}</span>
+          <span class="detail-text selectable">${userData.profileInfo.occupation}</span>
         </div>
       ` : ''}
       
       ${userData.profileInfo.school ? `
         <div class="profile-detail">
           <span class="detail-icon">🎓</span>
-          <span class="detail-text">${userData.profileInfo.school}</span>
+          <span class="detail-text selectable">${userData.profileInfo.school}</span>
         </div>
       ` : ''}
       
       ${userData.profileInfo.company ? `
         <div class="profile-detail">
           <span class="detail-icon">🏢</span>
-          <span class="detail-text">${userData.profileInfo.company}</span>
+          <span class="detail-text selectable">${userData.profileInfo.company}</span>
         </div>
       ` : ''}
       
@@ -594,7 +629,7 @@ function createUserPreviewCard() {
         <div class="profile-detail">
           <span class="detail-icon">📍</span>
           <div class="location-tags">
-            ${userData.location.map(loc => `<span class="location-item">${loc}</span>`).join('')}
+            ${userData.location.map(loc => `<span class="location-item selectable">${loc}</span>`).join('')}
           </div>
         </div>
       ` : ''}
@@ -604,10 +639,10 @@ function createUserPreviewCard() {
           <span class="detail-icon">❤️</span>
           <div class="interest-tags">
             ${userData.profileInfo.interests.slice(0, 3).map(interest => 
-              `<span class="interest-item">${interest}</span>`
+              `<span class="interest-item selectable">${interest}</span>`
             ).join('')}
             ${userData.profileInfo.interests.length > 3 ? 
-              `<span class="more-interests">+${userData.profileInfo.interests.length - 3}</span>` : ''}
+              `<span class="more-interests">${userData.profileInfo.interests.length - 3}+</span>` : ''}
           </div>
         </div>
       ` : ''}
@@ -615,19 +650,33 @@ function createUserPreviewCard() {
       ${userData.profileInfo.email ? `
         <div class="profile-detail">
           <span class="detail-icon">📧</span>
-          <span class="detail-text">${userData.profileInfo.email}</span>
+          <span class="detail-text selectable">${userData.profileInfo.email}</span>
         </div>
       ` : ''}
       
       ${userData.profileInfo.weibo ? `
         <div class="profile-detail">
           <span class="detail-icon">📱</span>
-          <span class="detail-text">${userData.profileInfo.weibo}</span>
+          <span class="detail-text selectable">${userData.profileInfo.weibo}</span>
         </div>
       ` : ''}
     `;
     
     previewCard.appendChild(contentDiv);
+    
+    // 添加头像点击事件监听
+    const clickableAvatar = contentDiv.querySelector('.clickable-avatar');
+    if (clickableAvatar) {
+      clickableAvatar.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const uid = clickableAvatar.dataset.uid;
+        if (uid) {
+          // 跳转到用户主页
+          window.location.href = `https://web.okjike.com/u/${uid}`;
+          hidePreview();
+        }
+      });
+    }
   }
   
   // 显示错误
@@ -678,14 +727,17 @@ function addUserPreviewStyles() {
       overflow-y: auto;
       opacity: 0;
       visibility: hidden;
-      transition: all 0.2s ease;
-      pointer-events: none;
+      transform: scale(0.8) translateY(10px);
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      pointer-events: auto;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
     }
 
     .user-preview-card.show {
       opacity: 1;
       visibility: visible;
+      transform: scale(1) translateY(0);
+      pointer-events: auto;
     }
 
     .preview-loading {
@@ -694,6 +746,29 @@ function addUserPreviewStyles() {
       justify-content: center;
       padding: 20px;
       color: #666;
+      animation: fadeIn 0.3s ease;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(10px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
+    }
+
+    @keyframes slideInUp {
+      from {
+        opacity: 0;
+        transform: translateY(20px);
+      }
+      to {
+        opacity: 1;
+        transform: translateY(0);
+      }
     }
 
     .loading-spinner {
@@ -717,6 +792,7 @@ function addUserPreviewStyles() {
 
     .preview-content.loaded {
       display: block;
+      animation: slideInUp 0.4s ease;
     }
 
     .preview-header {
@@ -732,6 +808,23 @@ function addUserPreviewStyles() {
       margin-right: 12px;
       object-fit: cover;
       flex-shrink: 0;
+    }
+
+    .clickable-avatar {
+      cursor: pointer;
+      transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+      border: 2px solid transparent;
+    }
+
+    .clickable-avatar:hover {
+      transform: scale(1.05);
+      border-color: #1da1f2;
+      box-shadow: 0 4px 12px rgba(29, 161, 242, 0.25);
+    }
+
+    .clickable-avatar:active {
+      transform: scale(0.98);
+      box-shadow: 0 2px 8px rgba(29, 161, 242, 0.35);
     }
 
     .preview-user-info {
@@ -902,6 +995,16 @@ function addUserPreviewStyles() {
 
     .user-preview-card::-webkit-scrollbar-thumb:hover {
       background: #c1c8cd;
+    }
+
+    .selectable {
+      user-select: text;
+      cursor: text;
+    }
+
+    .selectable:hover {
+      background: rgba(29, 161, 242, 0.05);
+      border-radius: 4px;
     }
   `;
   document.head.appendChild(style);
