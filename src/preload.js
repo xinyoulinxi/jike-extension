@@ -20,13 +20,609 @@ contextBridge.exposeInMainWorld('electronAPI', {
   }
 });
 
+// 全局标记，避免重复初始化
+let userPreviewInitialized = false;
+let userPreviewInstance = null;
+
+// 直接定义用户预览功能
+function initUserPreviewFeature() {
+  if (userPreviewInitialized) {
+    console.log('用户预览功能已经初始化，跳过重复加载');
+    return;
+  }
+  
+  console.log('🚀 开始初始化用户预览功能...');
+  
+  // 等待DOM加载完成
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => {
+      setTimeout(createUserPreviewCard, 500);
+    });
+  } else {
+    setTimeout(createUserPreviewCard, 500);
+  }
+  
+  userPreviewInitialized = true;
+}
+
+// 创建用户预览卡片功能
+function createUserPreviewCard() {
+  console.log('正在创建用户预览卡片功能...');
+  
+  // 创建预览卡片元素
+  let previewCard = document.querySelector('.user-preview-card');
+  if (previewCard) {
+    previewCard.remove();
+  }
+  
+  previewCard = document.createElement('div');
+  previewCard.className = 'user-preview-card';
+  previewCard.innerHTML = `
+    <div class="preview-loading">
+      <div class="loading-spinner"></div>
+      <span>加载中...</span>
+    </div>
+  `;
+  
+  // 添加样式
+  addUserPreviewStyles();
+  
+  // 添加到页面
+  document.body.appendChild(previewCard);
+  
+  // 缓存和状态
+  const cache = new Map();
+  let currentRequest = null;
+  let hoverTimeout = null;
+  let hideTimeout = null;
+  
+  // 绑定事件
+  document.addEventListener('mouseover', (e) => {
+    const avatarLink = e.target.closest('a[href*="/u/"]');
+    if (avatarLink && isAvatarLink(avatarLink)) {
+      handleMouseEnter(e, avatarLink);
+    }
+  });
+
+  document.addEventListener('mouseout', (e) => {
+    const avatarLink = e.target.closest('a[href*="/u/"]');
+    if (avatarLink && isAvatarLink(avatarLink)) {
+      handleMouseLeave(e);
+    }
+  });
+
+  previewCard.addEventListener('mouseenter', () => {
+    clearHideTimeout();
+  });
+
+  previewCard.addEventListener('mouseleave', () => {
+    hidePreview();
+  });
+  
+  // 判断是否是头像链接
+  function isAvatarLink(link) {
+    const img = link.querySelector('img');
+    const href = link.href || '';
+    
+    const isUserLink = href.includes('/u/');
+    const hasAvatar = img && (
+      img.classList.contains('jk-avatar') || 
+      img.alt === 'avatar' ||
+      img.src.includes('avatar') ||
+      img.src.includes('ruguoapp.com') ||
+      link.classList.contains('jk-169spd9') ||
+      img.className.includes('avatar') ||
+      img.className.includes('profile')
+    );
+    
+    const result = isUserLink && hasAvatar;
+    
+    if (isUserLink) {
+      console.log('检测到用户链接:', {
+        href,
+        hasAvatar,
+        imgSrc: img?.src,
+        imgClass: img?.className,
+        imgAlt: img?.alt,
+        linkClass: link.className,
+        result
+      });
+    }
+    
+    return result;
+  }
+  
+  // 鼠标进入事件
+  function handleMouseEnter(event, avatarLink) {
+    clearHideTimeout();
+    
+    hoverTimeout = setTimeout(() => {
+      const uid = extractUID(avatarLink.href);
+      if (uid) {
+        showPreview(event, uid);
+      }
+    }, 500);
+  }
+  
+  // 鼠标离开事件
+  function handleMouseLeave(event) {
+    clearTimeout(hoverTimeout);
+    
+    hideTimeout = setTimeout(() => {
+      hidePreview();
+    }, 300);
+  }
+  
+  // 清除隐藏定时器
+  function clearHideTimeout() {
+    if (hideTimeout) {
+      clearTimeout(hideTimeout);
+      hideTimeout = null;
+    }
+  }
+  
+  // 提取用户 UID
+  function extractUID(href) {
+    // 匹配完整的UUID格式
+    const uuidMatch = href.match(/\/u\/([A-Fa-f0-9]{8}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{4}-[A-Fa-f0-9]{12})/);
+    if (uuidMatch) {
+      return uuidMatch[1];
+    }
+    
+    // 备用匹配：32位十六进制
+    const hexMatch = href.match(/\/u\/([A-Fa-f0-9]{32})/);
+    if (hexMatch) {
+      return hexMatch[1];
+    }
+    
+    // 最后尝试：任何字母数字组合
+    const generalMatch = href.match(/\/u\/([a-zA-Z0-9-]+)/);
+    return generalMatch ? generalMatch[1] : null;
+  }
+  
+  // 显示预览卡片
+  async function showPreview(event, uid) {
+    if (currentRequest) {
+      currentRequest.abort();
+    }
+
+    positionCard(event);
+    showLoading();
+    
+    try {
+      const userData = await fetchUserData(uid);
+      showUserData(userData);
+    } catch (error) {
+      console.error('获取用户数据失败:', error);
+      showError('加载用户信息失败');
+    }
+  }
+  
+  // 定位预览卡片
+  function positionCard(event) {
+    const rect = event.target.getBoundingClientRect();
+    const cardWidth = 280;
+    const cardHeight = 200;
+    
+    let left = rect.right + 10;
+    let top = rect.top;
+    
+    if (left + cardWidth > window.innerWidth) {
+      left = rect.left - cardWidth - 10;
+    }
+    
+    if (top + cardHeight > window.innerHeight) {
+      top = window.innerHeight - cardHeight - 10;
+    }
+    
+    if (top < 10) {
+      top = 10;
+    }
+    
+    previewCard.style.left = `${left}px`;
+    previewCard.style.top = `${top}px`;
+  }
+  
+  // 显示加载状态
+  function showLoading() {
+    previewCard.querySelector('.preview-loading').style.display = 'flex';
+    const content = previewCard.querySelector('.preview-content');
+    if (content) content.remove();
+    previewCard.classList.add('show');
+  }
+  
+  // 获取用户数据
+  async function fetchUserData(uid) {
+    if (cache.has(uid)) {
+      console.log('从缓存获取用户数据:', uid);
+      return cache.get(uid);
+    }
+
+    const controller = new AbortController();
+    currentRequest = controller;
+
+    try {
+      console.log(`开始获取用户数据，UID: ${uid}`);
+      
+      const authHeaders = await getAuthHeaders();
+      console.log('认证头信息:', authHeaders);
+      
+      const apiUrls = [
+        `https://api.ruguoapp.com/1.0/users/${uid}/profile`,
+        `https://api.ruguoapp.com/1.0/users/profile?username=${uid}`,
+        `https://api.ruguoapp.com/1.0/users/${uid}`,
+        `https://api.ruguoapp.com/1.0/users/profile/${uid}`
+      ];
+      
+      for (const apiUrl of apiUrls) {
+        try {
+          console.log(`尝试API URL: ${apiUrl}`);
+          
+          const response = await fetch(apiUrl, {
+            signal: controller.signal,
+            method: 'GET',
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+              'Accept': 'application/json, text/plain, */*',
+              'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
+              'Origin': 'https://web.okjike.com',
+              'Referer': 'https://web.okjike.com/',
+              'Sec-Fetch-Dest': 'empty',
+              'Sec-Fetch-Mode': 'cors',
+              'Sec-Fetch-Site': 'cross-site',
+              ...authHeaders
+            }
+          });
+
+          console.log(`API响应状态: ${response.status} ${response.statusText}`);
+
+          if (response.ok) {
+            const data = await response.json();
+            console.log('API返回数据:', data);
+            
+            const userData = parseApiUserData(data);
+            
+            cache.set(uid, userData);
+            setTimeout(() => cache.delete(uid), 5 * 60 * 1000);
+            
+            return userData;
+          } else {
+            const errorText = await response.text();
+            console.log(`API错误响应: ${errorText}`);
+          }
+        } catch (apiError) {
+          console.log(`API URL ${apiUrl} 失败:`, apiError.message);
+          continue;
+        }
+      }
+      
+      throw new Error('所有API URL都失败了');
+      
+    } catch (error) {
+      console.error('API请求失败，尝试备用方案:', error);
+      
+      const basicUserData = {
+        name: `用户 ${uid.substring(0, 8)}...`,
+        stats: {},
+        bio: '无法获取用户信息',
+        location: [],
+        avatar: ''
+      };
+      
+      console.log('返回基本用户数据:', basicUserData);
+      return basicUserData;
+    } finally {
+      currentRequest = null;
+    }
+  }
+  
+  // 获取认证头信息
+  async function getAuthHeaders() {
+    try {
+      console.log('=== 开始获取认证信息 ===');
+      
+      const authHeaders = {};
+      
+      // 检查localStorage
+      console.log('检查localStorage...');
+      const localStorageKeys = [
+        'JK_ACCESS_TOKEN',
+        'JK_REFRESH_TOKEN',
+        'access_token',
+        'token',
+        'auth_token'
+      ];
+      
+      for (const key of localStorageKeys) {
+        const token = localStorage.getItem(key);
+        if (token) {
+          console.log(`从localStorage找到token: ${key} = ${token.substring(0, 20)}...`);
+          authHeaders['Authorization'] = `Bearer ${token}`;
+          authHeaders['X-Jike-Access-Token'] = token;
+          break;
+        }
+      }
+      
+      console.log('=== 最终认证头信息 ===', authHeaders);
+      return authHeaders;
+    } catch (error) {
+      console.error('获取认证信息失败:', error);
+      return {};
+    }
+  }
+  
+  // 解析API返回的用户数据
+  function parseApiUserData(data) {
+    console.log('开始解析API用户数据...');
+    
+    if (!data || !data.user) {
+      throw new Error('API返回数据格式错误');
+    }
+    
+    const user = data.user;
+    const name = user.screenName || user.username || '未知用户';
+    
+    const stats = {};
+    if (user.statsCount) {
+      if (user.statsCount.followingCount !== undefined) {
+        stats['关注'] = user.statsCount.followingCount.toString();
+      }
+      if (user.statsCount.followedCount !== undefined) {
+        stats['被关注'] = user.statsCount.followedCount.toString();
+      }
+      if (user.statsCount.respectedCount !== undefined) {
+        stats['夸夸'] = user.statsCount.respectedCount.toString();
+      }
+    }
+    
+    const bio = user.bio || user.briefIntro || '';
+    const location = [];
+    
+    if (user.profileTags) {
+      for (const tag of user.profileTags) {
+        if (tag.type === 'NORMAL' && tag.text) {
+          if (tag.text.includes('市') || tag.text.includes('省') || tag.text.includes('区') || 
+              tag.text.includes('国') || tag.text.includes('州') || tag.text.length < 20) {
+            location.push(tag.text);
+          }
+        }
+      }
+    }
+    
+    let avatar = '';
+    if (user.avatarImage && user.avatarImage.picUrl) {
+      avatar = user.avatarImage.picUrl;
+    } else if (user.profileImageUrl) {
+      avatar = user.profileImageUrl;
+    }
+    
+    const result = { name, stats, bio, location, avatar };
+    console.log('API解析结果:', result);
+    return result;
+  }
+  
+  // 显示用户数据
+  function showUserData(userData) {
+    previewCard.querySelector('.preview-loading').style.display = 'none';
+    
+    const contentDiv = document.createElement('div');
+    contentDiv.className = 'preview-content loaded';
+    
+    contentDiv.innerHTML = `
+      <div class="preview-header">
+        ${userData.avatar ? `<img src="${userData.avatar}" alt="avatar" class="preview-avatar">` : ''}
+        <div>
+          <div class="preview-name">${userData.name}</div>
+        </div>
+      </div>
+      
+      <div class="preview-stats">
+        ${userData.stats['关注'] ? `
+          <div class="stat-item">
+            <span class="stat-count">${userData.stats['关注']}</span>
+            <span class="stat-label">关注</span>
+          </div>
+        ` : ''}
+        ${userData.stats['被关注'] ? `
+          <div class="stat-item">
+            <span class="stat-count">${userData.stats['被关注']}</span>
+            <span class="stat-label">被关注</span>
+          </div>
+        ` : ''}
+        ${userData.stats['夸夸'] ? `
+          <div class="stat-item">
+            <span class="stat-count">${userData.stats['夸夸']}</span>
+            <span class="stat-label">夸夸</span>
+          </div>
+        ` : ''}
+      </div>
+      
+      ${userData.bio ? `<div class="preview-bio">${userData.bio}</div>` : ''}
+      
+      ${userData.location.length > 0 ? `
+        <div class="preview-location">
+          ${userData.location.map(loc => `
+            <span class="location-item">${loc}</span>
+          `).join('')}
+        </div>
+      ` : ''}
+    `;
+    
+    previewCard.appendChild(contentDiv);
+  }
+  
+  // 显示错误
+  function showError(message) {
+    previewCard.querySelector('.preview-loading').style.display = 'none';
+    
+    const errorDiv = document.createElement('div');
+    errorDiv.className = 'preview-error';
+    errorDiv.textContent = message;
+    
+    previewCard.appendChild(errorDiv);
+  }
+  
+  // 隐藏预览卡片
+  function hidePreview() {
+    previewCard.classList.remove('show');
+    
+    setTimeout(() => {
+      const content = previewCard.querySelector('.preview-content');
+      const error = previewCard.querySelector('.preview-error');
+      if (content) content.remove();
+      if (error) error.remove();
+    }, 200);
+  }
+  
+  console.log('✅ 用户预览卡片功能已初始化');
+}
+
+// 添加样式
+function addUserPreviewStyles() {
+  if (document.querySelector('#user-preview-styles')) {
+    return;
+  }
+  
+  const style = document.createElement('style');
+  style.id = 'user-preview-styles';
+  style.textContent = `
+    .user-preview-card {
+      position: fixed;
+      z-index: 10000;
+      background: white;
+      border-radius: 12px;
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+      border: 1px solid #e1e8ed;
+      padding: 16px;
+      width: 280px;
+      opacity: 0;
+      visibility: hidden;
+      transition: all 0.2s ease;
+      pointer-events: none;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    .user-preview-card.show {
+      opacity: 1;
+      visibility: visible;
+    }
+
+    .preview-loading {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      color: #666;
+    }
+
+    .loading-spinner {
+      width: 16px;
+      height: 16px;
+      border: 2px solid #e1e8ed;
+      border-top: 2px solid #1da1f2;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin-right: 8px;
+    }
+
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+
+    .preview-content {
+      display: none;
+    }
+
+    .preview-content.loaded {
+      display: block;
+    }
+
+    .preview-header {
+      display: flex;
+      align-items: center;
+      margin-bottom: 12px;
+    }
+
+    .preview-avatar {
+      width: 48px;
+      height: 48px;
+      border-radius: 50%;
+      margin-right: 12px;
+      object-fit: cover;
+    }
+
+    .preview-name {
+      font-size: 16px;
+      font-weight: 600;
+      color: #14171a;
+      margin-bottom: 4px;
+    }
+
+    .preview-stats {
+      display: flex;
+      gap: 16px;
+      margin-bottom: 12px;
+    }
+
+    .stat-item {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .stat-count {
+      font-size: 14px;
+      font-weight: 600;
+      color: #14171a;
+    }
+
+    .stat-label {
+      font-size: 12px;
+      color: #657786;
+      margin-top: 2px;
+    }
+
+    .preview-bio {
+      font-size: 14px;
+      color: #14171a;
+      line-height: 1.4;
+      margin-bottom: 12px;
+    }
+
+    .preview-location {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 12px;
+      color: #657786;
+    }
+
+    .location-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .preview-error {
+      padding: 20px;
+      text-align: center;
+      color: #e0245e;
+      font-size: 14px;
+    }
+  `;
+  document.head.appendChild(style);
+}
+
+// 启动用户预览功能
+initUserPreviewFeature();
+
 // 页面加载完成后的增强功能
 window.addEventListener('DOMContentLoaded', () => {
   console.log('即刻桌面端已加载');
   
-  // 添加一些页面增强功能
   setTimeout(() => {
-    // 添加桌面端标识
+    // 添加桌面端样式增强
     const style = document.createElement('style');
     style.textContent = `
       /* 桌面端样式增强 */
@@ -65,44 +661,16 @@ window.addEventListener('DOMContentLoaded', () => {
     
     // 添加键盘快捷键支持
     document.addEventListener('keydown', (event) => {
-      // Cmd/Ctrl + R: 刷新页面
       if ((event.metaKey || event.ctrlKey) && event.key === 'r') {
         event.preventDefault();
         window.location.reload();
       }
       
-      // Cmd/Ctrl + W: 隐藏窗口（由主进程处理）
       if ((event.metaKey || event.ctrlKey) && event.key === 'w') {
         event.preventDefault();
-        // 这个快捷键由主进程处理
       }
     });
     
-    // 确保右键菜单正常工作
-    document.addEventListener('contextmenu', (event) => {
-      // 不阻止右键菜单，让网页正常处理
-      // 这里什么都不做，保持默认行为
-      console.log('右键菜单事件被触发:', event);
-    });
-    
-    // 尝试重新启用右键菜单（如果被禁用）
-    setTimeout(() => {
-      // 移除可能的右键菜单禁用
-      document.oncontextmenu = null;
-      document.onselectstart = null;
-      document.ondragstart = null;
-      
-      // 移除所有可能阻止右键菜单的事件监听器
-      const events = ['contextmenu', 'selectstart', 'dragstart'];
-      events.forEach(eventType => {
-        document.removeEventListener(eventType, function(e) {
-          e.preventDefault();
-          return false;
-        });
-      });
-      
-      console.log('已尝试重新启用右键菜单');
-    }, 2000);
-    
+    console.log('桌面端增强功能已加载');
   }, 1000);
 }); 
