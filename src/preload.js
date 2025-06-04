@@ -201,8 +201,8 @@ function createUserPreviewCard() {
   // 定位预览卡片
   function positionCard(event) {
     const rect = event.target.getBoundingClientRect();
-    const cardWidth = 280;
-    const cardHeight = 200;
+    const cardWidth = 320;
+    const cardHeight = 300;
     
     let left = rect.right + 10;
     let top = rect.top;
@@ -373,19 +373,112 @@ function createUserPreviewCard() {
       if (user.statsCount.respectedCount !== undefined) {
         stats['夸夸'] = user.statsCount.respectedCount.toString();
       }
+      if (user.statsCount.topicCreatedCount !== undefined) {
+        stats['创建圈子'] = user.statsCount.topicCreatedCount.toString();
+      }
+      if (user.statsCount.topicSubscribedCount !== undefined) {
+        stats['订阅圈子'] = user.statsCount.topicSubscribedCount.toString();
+      }
     }
     
     const bio = user.bio || user.briefIntro || '';
     const location = [];
+    const profileInfo = {
+      gender: '',
+      zodiac: '',
+      age: '',
+      occupation: '',
+      school: '',
+      company: '',
+      interests: []
+    };
     
+    // 解析个人标签获取更多信息
     if (user.profileTags) {
       for (const tag of user.profileTags) {
         if (tag.type === 'NORMAL' && tag.text) {
-          if (tag.text.includes('市') || tag.text.includes('省') || tag.text.includes('区') || 
-              tag.text.includes('国') || tag.text.includes('州') || tag.text.length < 20) {
-            location.push(tag.text);
+          const text = tag.text.trim();
+          
+          // 地理位置
+          if (text.includes('市') || text.includes('省') || text.includes('区') || 
+              text.includes('国') || text.includes('州') || text.length < 20) {
+            location.push(text);
+          }
+          
+          // 性别识别
+          if (['男', '女', '男生', '女生', '先生', '女士', 'Male', 'Female', '♂', '♀'].includes(text)) {
+            // 统一转换为简洁的"男"或"女"
+            if (['男', '男生', '先生', 'Male', '♂'].includes(text)) {
+              profileInfo.gender = '男';
+            } else if (['女', '女生', '女士', 'Female', '♀'].includes(text)) {
+              profileInfo.gender = '女';
+            }
+          }
+          
+          // 星座识别
+          const zodiacSigns = ['白羊座', '金牛座', '双子座', '巨蟹座', '狮子座', '处女座', 
+                              '天秤座', '天蝎座', '射手座', '摩羯座', '水瓶座', '双鱼座'];
+          if (zodiacSigns.some(sign => text.includes(sign))) {
+            profileInfo.zodiac = text;
+          }
+          
+          // 年龄识别
+          const ageMatch = text.match(/(\d{2,4})[年岁]|(\d{1,2})岁/);
+          if (ageMatch) {
+            const year = ageMatch[1];
+            const age = ageMatch[2];
+            if (year && year.length === 4) {
+              const currentYear = new Date().getFullYear();
+              profileInfo.age = `${currentYear - parseInt(year)}岁`;
+            } else if (age) {
+              profileInfo.age = `${age}岁`;
+            }
+          }
+          
+          // 职业识别
+          const occupationKeywords = ['工程师', '设计师', '产品经理', '运营', '销售', '老师', '学生', 
+                                    '医生', '律师', '记者', '编辑', '程序员', '开发', '创业', 'CEO', 
+                                    'CTO', 'PM', 'UI', 'UX', 'HR', '市场', '财务', '会计'];
+          if (occupationKeywords.some(keyword => text.includes(keyword))) {
+            profileInfo.occupation = text;
+          }
+          
+          // 学校识别
+          if (text.includes('大学') || text.includes('学院') || text.includes('University') || 
+              text.includes('College') || text.includes('校友')) {
+            profileInfo.school = text;
+          }
+          
+          // 公司识别
+          if (text.includes('公司') || text.includes('科技') || text.includes('集团') || 
+              text.includes('有限') || text.includes('Inc') || text.includes('Ltd')) {
+            profileInfo.company = text;
+          }
+          
+          // 兴趣爱好
+          const interestKeywords = ['摄影', '旅行', '音乐', '电影', '读书', '运动', '游戏', '美食', 
+                                  '健身', '瑜伽', '跑步', '篮球', '足球', '羽毛球', '游泳', '登山',
+                                  '画画', '写作', '编程', '设计', '烹饪', '咖啡', '茶', '宠物',
+                                  '猫', '狗', '植物', '花卉', '手工', 'DIY'];
+          if (interestKeywords.some(keyword => text.includes(keyword))) {
+            profileInfo.interests.push(text);
           }
         }
+      }
+    }
+    
+    // 从个人简介中提取额外信息
+    if (bio) {
+      // 提取邮箱
+      const emailMatch = bio.match(/[\w.-]+@[\w.-]+\.\w+/);
+      if (emailMatch) {
+        profileInfo.email = emailMatch[0];
+      }
+      
+      // 提取微博
+      const weiboMatch = bio.match(/@[\w\u4e00-\u9fa5]+/);
+      if (weiboMatch) {
+        profileInfo.weibo = weiboMatch[0];
       }
     }
     
@@ -396,7 +489,22 @@ function createUserPreviewCard() {
       avatar = user.profileImageUrl;
     }
     
-    const result = { name, stats, bio, location, avatar };
+    // 获取用户等级和认证信息
+    const userLevel = user.level || '';
+    const isVerified = user.isVerified || false;
+    const verifyMessage = user.verifyMessage || '';
+    
+    const result = { 
+      name, 
+      stats, 
+      bio, 
+      location, 
+      avatar, 
+      profileInfo,
+      userLevel,
+      isVerified,
+      verifyMessage
+    };
     console.log('API解析结果:', result);
     return result;
   }
@@ -408,11 +516,27 @@ function createUserPreviewCard() {
     const contentDiv = document.createElement('div');
     contentDiv.className = 'preview-content loaded';
     
+    // 构建个人信息标签
+    const profileTags = [];
+    if (userData.profileInfo.gender) profileTags.push(userData.profileInfo.gender);
+    if (userData.profileInfo.age) profileTags.push(userData.profileInfo.age);
+    if (userData.profileInfo.zodiac) profileTags.push(userData.profileInfo.zodiac);
+    
     contentDiv.innerHTML = `
       <div class="preview-header">
         ${userData.avatar ? `<img src="${userData.avatar}" alt="avatar" class="preview-avatar">` : ''}
-        <div>
-          <div class="preview-name">${userData.name}</div>
+        <div class="preview-user-info">
+          <div class="preview-name">
+            ${userData.name}
+            ${userData.isVerified ? '<span class="verified-badge">✓</span>' : ''}
+            ${userData.userLevel ? `<span class="user-level">Lv.${userData.userLevel}</span>` : ''}
+          </div>
+          ${userData.verifyMessage ? `<div class="verify-message">${userData.verifyMessage}</div>` : ''}
+          ${profileTags.length > 0 ? `
+            <div class="profile-tags">
+              ${profileTags.map(tag => `<span class="profile-tag">${tag}</span>`).join('')}
+            </div>
+          ` : ''}
         </div>
       </div>
       
@@ -435,15 +559,70 @@ function createUserPreviewCard() {
             <span class="stat-label">夸夸</span>
           </div>
         ` : ''}
+        ${userData.stats['创建圈子'] ? `
+          <div class="stat-item">
+            <span class="stat-count">${userData.stats['创建圈子']}</span>
+            <span class="stat-label">创建圈子</span>
+          </div>
+        ` : ''}
       </div>
       
       ${userData.bio ? `<div class="preview-bio">${userData.bio}</div>` : ''}
       
+      ${userData.profileInfo.occupation ? `
+        <div class="profile-detail">
+          <span class="detail-icon">💼</span>
+          <span class="detail-text">${userData.profileInfo.occupation}</span>
+        </div>
+      ` : ''}
+      
+      ${userData.profileInfo.school ? `
+        <div class="profile-detail">
+          <span class="detail-icon">🎓</span>
+          <span class="detail-text">${userData.profileInfo.school}</span>
+        </div>
+      ` : ''}
+      
+      ${userData.profileInfo.company ? `
+        <div class="profile-detail">
+          <span class="detail-icon">🏢</span>
+          <span class="detail-text">${userData.profileInfo.company}</span>
+        </div>
+      ` : ''}
+      
       ${userData.location.length > 0 ? `
-        <div class="preview-location">
-          ${userData.location.map(loc => `
-            <span class="location-item">${loc}</span>
-          `).join('')}
+        <div class="profile-detail">
+          <span class="detail-icon">📍</span>
+          <div class="location-tags">
+            ${userData.location.map(loc => `<span class="location-item">${loc}</span>`).join('')}
+          </div>
+        </div>
+      ` : ''}
+      
+      ${userData.profileInfo.interests.length > 0 ? `
+        <div class="profile-detail">
+          <span class="detail-icon">❤️</span>
+          <div class="interest-tags">
+            ${userData.profileInfo.interests.slice(0, 3).map(interest => 
+              `<span class="interest-item">${interest}</span>`
+            ).join('')}
+            ${userData.profileInfo.interests.length > 3 ? 
+              `<span class="more-interests">+${userData.profileInfo.interests.length - 3}</span>` : ''}
+          </div>
+        </div>
+      ` : ''}
+      
+      ${userData.profileInfo.email ? `
+        <div class="profile-detail">
+          <span class="detail-icon">📧</span>
+          <span class="detail-text">${userData.profileInfo.email}</span>
+        </div>
+      ` : ''}
+      
+      ${userData.profileInfo.weibo ? `
+        <div class="profile-detail">
+          <span class="detail-icon">📱</span>
+          <span class="detail-text">${userData.profileInfo.weibo}</span>
         </div>
       ` : ''}
     `;
@@ -494,7 +673,9 @@ function addUserPreviewStyles() {
       box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
       border: 1px solid #e1e8ed;
       padding: 16px;
-      width: 280px;
+      width: 320px;
+      max-height: 500px;
+      overflow-y: auto;
       opacity: 0;
       visibility: hidden;
       transition: all 0.2s ease;
@@ -540,7 +721,7 @@ function addUserPreviewStyles() {
 
     .preview-header {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       margin-bottom: 12px;
     }
 
@@ -550,6 +731,12 @@ function addUserPreviewStyles() {
       border-radius: 50%;
       margin-right: 12px;
       object-fit: cover;
+      flex-shrink: 0;
+    }
+
+    .preview-user-info {
+      flex: 1;
+      min-width: 0;
     }
 
     .preview-name {
@@ -557,18 +744,68 @@ function addUserPreviewStyles() {
       font-weight: 600;
       color: #14171a;
       margin-bottom: 4px;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .verified-badge {
+      background: #1da1f2;
+      color: white;
+      border-radius: 50%;
+      width: 16px;
+      height: 16px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 10px;
+      font-weight: bold;
+    }
+
+    .user-level {
+      background: #ff6b6b;
+      color: white;
+      padding: 2px 6px;
+      border-radius: 10px;
+      font-size: 10px;
+      font-weight: 500;
+    }
+
+    .verify-message {
+      font-size: 12px;
+      color: #1da1f2;
+      margin-bottom: 4px;
+    }
+
+    .profile-tags {
+      display: flex;
+      gap: 4px;
+      flex-wrap: wrap;
+      margin-top: 4px;
+    }
+
+    .profile-tag {
+      background: #f0f8ff;
+      color: #1da1f2;
+      padding: 2px 6px;
+      border-radius: 8px;
+      font-size: 11px;
+      border: 1px solid #e1f5fe;
     }
 
     .preview-stats {
       display: flex;
-      gap: 16px;
+      gap: 12px;
       margin-bottom: 12px;
+      flex-wrap: wrap;
     }
 
     .stat-item {
       display: flex;
       flex-direction: column;
       align-items: center;
+      min-width: 50px;
     }
 
     .stat-count {
@@ -578,7 +815,7 @@ function addUserPreviewStyles() {
     }
 
     .stat-label {
-      font-size: 12px;
+      font-size: 11px;
       color: #657786;
       margin-top: 2px;
     }
@@ -588,20 +825,58 @@ function addUserPreviewStyles() {
       color: #14171a;
       line-height: 1.4;
       margin-bottom: 12px;
+      word-wrap: break-word;
     }
 
-    .preview-location {
+    .profile-detail {
       display: flex;
-      align-items: center;
+      align-items: flex-start;
       gap: 8px;
+      margin-bottom: 8px;
       font-size: 12px;
-      color: #657786;
     }
 
-    .location-item {
+    .detail-icon {
+      font-size: 14px;
+      flex-shrink: 0;
+      margin-top: 1px;
+    }
+
+    .detail-text {
+      color: #657786;
+      word-wrap: break-word;
+      flex: 1;
+    }
+
+    .location-tags, .interest-tags {
       display: flex;
-      align-items: center;
       gap: 4px;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+
+    .location-item, .interest-item {
+      background: #f5f5f5;
+      color: #657786;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      border: 1px solid #e1e8ed;
+    }
+
+    .interest-item {
+      background: #fff3e0;
+      color: #ff9800;
+      border-color: #ffcc80;
+    }
+
+    .more-interests {
+      background: #e0e0e0;
+      color: #757575;
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 500;
     }
 
     .preview-error {
@@ -609,6 +884,24 @@ function addUserPreviewStyles() {
       text-align: center;
       color: #e0245e;
       font-size: 14px;
+    }
+
+    /* 滚动条样式 */
+    .user-preview-card::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    .user-preview-card::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    .user-preview-card::-webkit-scrollbar-thumb {
+      background: #e1e8ed;
+      border-radius: 2px;
+    }
+
+    .user-preview-card::-webkit-scrollbar-thumb:hover {
+      background: #c1c8cd;
     }
   `;
   document.head.appendChild(style);

@@ -78,7 +78,7 @@ const APP_CONFIG = {
   windowConfig: {
     width: 1200,
     height: 800,
-    minWidth: 800,
+    minWidth: 480,
     minHeight: 600
   }
 };
@@ -89,7 +89,7 @@ function createWindow() {
     width: APP_CONFIG.windowConfig.width,
     height: APP_CONFIG.windowConfig.height,
     isMaximized: false,
-    isVertical: false
+    isVertical: true
   });
 
   mainWindow = new BrowserWindow({
@@ -171,10 +171,10 @@ function createWindow() {
     return { action: 'deny' };
   });
 
-  // 开发模式下打开开发者工具
-  if (process.argv.includes('--dev')) {
-    mainWindow.webContents.openDevTools();
-  }
+  // 开发模式下打开开发者工具（已禁用，可通过托盘菜单手动打开）
+  // if (process.argv.includes('--dev')) {
+  //   mainWindow.webContents.openDevTools();
+  // }
 }
 
 function createTray() {
@@ -396,7 +396,7 @@ function toggleHorizontalMode() {
 
 function toggleVerticalMode() {
   if (mainWindow) {
-    mainWindow.setSize(320, 800);
+    mainWindow.setSize(240, 800);
     store.set('windowState.isVertical', true);
   }
 }
