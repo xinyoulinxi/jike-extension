@@ -429,6 +429,25 @@ function createUserPreviewCard() {
       interests: []
     };
     
+    // 首先检查API直接返回的性别信息
+    if (user.gender) {
+      if (user.gender === 'MALE' || user.gender === 'male' || user.gender === 'M') {
+        profileInfo.gender = '男';
+      } else if (user.gender === 'FEMALE' || user.gender === 'female' || user.gender === 'F') {
+        profileInfo.gender = '女';
+      }
+    }
+    
+    // 检查用户基本信息中的性别
+    if (user.profile && user.profile.gender) {
+      const gender = user.profile.gender.toLowerCase();
+      if (gender.includes('male') && !gender.includes('female')) {
+        profileInfo.gender = '男';
+      } else if (gender.includes('female')) {
+        profileInfo.gender = '女';
+      }
+    }
+    
     // 解析个人标签获取更多信息
     if (user.profileTags) {
       for (const tag of user.profileTags) {
@@ -439,16 +458,6 @@ function createUserPreviewCard() {
           if (text.includes('市') || text.includes('省') || text.includes('区') || 
               text.includes('国') || text.includes('州') || text.length < 20) {
             location.push(text);
-          }
-          
-          // 性别识别
-          if (['男', '女', '男生', '女生', '先生', '女士', 'Male', 'Female', '♂', '♀'].includes(text)) {
-            // 统一转换为简洁的"男"或"女"
-            if (['男', '男生', '先生', 'Male', '♂'].includes(text)) {
-              profileInfo.gender = '男';
-            } else if (['女', '女生', '女士', 'Female', '♀'].includes(text)) {
-              profileInfo.gender = '女';
-            }
           }
           
           // 星座识别
@@ -499,6 +508,24 @@ function createUserPreviewCard() {
           if (interestKeywords.some(keyword => text.includes(keyword))) {
             profileInfo.interests.push(text);
           }
+          
+          // 性别识别 - 改进逻辑（只有在还没有识别到性别时才进行）
+          if (!profileInfo.gender) {
+            const genderKeywords = {
+              male: ['男', '男生', '先生', 'Male', 'male', 'M', '♂', '男性', '帅哥', '小哥哥'],
+              female: ['女', '女生', '女士', 'Female', 'female', 'F', '♀', '女性', '美女', '小姐姐', '妹子']
+            };
+            
+            // 检查是否包含性别关键词
+            const isMale = genderKeywords.male.some(keyword => text.includes(keyword));
+            const isFemale = genderKeywords.female.some(keyword => text.includes(keyword));
+            
+            if (isMale && !isFemale) {
+              profileInfo.gender = '男';
+            } else if (isFemale && !isMale) {
+              profileInfo.gender = '女';
+            }
+          }
         }
       }
     }
@@ -542,6 +569,10 @@ function createUserPreviewCard() {
       verifyMessage
     };
     console.log('API解析结果:', result);
+    console.log('性别识别结果:', profileInfo.gender);
+    if (user.profileTags) {
+      console.log('用户标签:', user.profileTags.map(tag => tag.text));
+    }
     return result;
   }
   
