@@ -173,8 +173,9 @@ function createUserPreviewCard() {
     
     hoverTimeout = setTimeout(() => {
       const uid = extractUID(avatarLink.href);
+      const originalAvatar = avatarLink.querySelector('img')?.src || '';
       if (uid) {
-        showPreview(event, uid);
+        showPreview(event, uid, originalAvatar);
       }
     }, 500);
   }
@@ -216,7 +217,7 @@ function createUserPreviewCard() {
   }
   
   // 显示预览卡片
-  async function showPreview(event, uid) {
+  async function showPreview(event, uid, originalAvatar) {
     if (currentRequest) {
       currentRequest.abort();
     }
@@ -226,7 +227,7 @@ function createUserPreviewCard() {
     
     try {
       const userData = await fetchUserData(uid);
-      showUserData(userData, uid);
+      showUserData(userData, uid, originalAvatar);
     } catch (error) {
       console.error('获取用户数据失败:', error);
       showError('加载用户信息失败');
@@ -545,7 +546,7 @@ function createUserPreviewCard() {
   }
   
   // 显示用户数据
-  function showUserData(userData, uid) {
+  function showUserData(userData, uid, originalAvatar) {
     previewCard.querySelector('.preview-loading').style.display = 'none';
     
     const contentDiv = document.createElement('div');
@@ -559,7 +560,7 @@ function createUserPreviewCard() {
     
     contentDiv.innerHTML = `
       <div class="preview-header">
-        ${userData.avatar ? `<img src="${userData.avatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : ''}
+        ${originalAvatar ? `<img src="${originalAvatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : ''}
         <div class="preview-user-info">
           <div class="preview-name">
             ${userData.name}
