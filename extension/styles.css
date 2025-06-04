@@ -1,0 +1,304 @@
+.user-preview-card {
+  position: fixed;
+  z-index: 10000;
+  background: white;
+  border-radius: 12px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
+  border: 1px solid #e1e8ed;
+  padding: 16px;
+  width: 320px;
+  max-height: 500px;
+  overflow-y: auto;
+  opacity: 0;
+  visibility: hidden;
+  transform: scale(0.8) translateY(10px);
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  pointer-events: auto;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+.user-preview-card.show {
+  opacity: 1;
+  visibility: visible;
+  transform: scale(1) translateY(0);
+  pointer-events: auto;
+}
+
+.preview-loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  color: #666;
+  animation: fadeIn 0.3s ease;
+}
+
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes slideInUp {
+  from {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.loading-spinner {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #e1e8ed;
+  border-top: 2px solid #1da1f2;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  margin-right: 8px;
+}
+
+@keyframes spin {
+  0% { transform: rotate(0deg); }
+  100% { transform: rotate(360deg); }
+}
+
+.preview-content {
+  display: none;
+}
+
+.preview-content.loaded {
+  display: block;
+  animation: slideInUp 0.4s ease;
+}
+
+.preview-header {
+  display: flex;
+  align-items: flex-start;
+  margin-bottom: 12px;
+}
+
+.preview-avatar {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  margin-right: 12px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.clickable-avatar {
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+  border: 2px solid transparent;
+}
+
+.clickable-avatar:hover {
+  transform: scale(1.05);
+  border-color: #1da1f2;
+  box-shadow: 0 4px 12px rgba(29, 161, 242, 0.25);
+}
+
+.clickable-avatar:active {
+  transform: scale(0.98);
+  box-shadow: 0 2px 8px rgba(29, 161, 242, 0.35);
+}
+
+.preview-user-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.preview-name {
+  font-size: 16px;
+  font-weight: 600;
+  color: #14171a;
+  margin-bottom: 4px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.verified-badge {
+  background: #1da1f2;
+  color: white;
+  border-radius: 50%;
+  width: 16px;
+  height: 16px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 10px;
+  font-weight: bold;
+}
+
+.user-level {
+  background: #ff6b6b;
+  color: white;
+  padding: 2px 6px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 500;
+}
+
+.verify-message {
+  font-size: 12px;
+  color: #1da1f2;
+  margin-bottom: 4px;
+}
+
+.profile-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  margin-top: 4px;
+}
+
+.profile-tag {
+  background: #f0f8ff;
+  color: #1da1f2;
+  padding: 2px 6px;
+  border-radius: 8px;
+  font-size: 11px;
+  border: 1px solid #e1f5fe;
+}
+
+.preview-stats {
+  display: flex;
+  gap: 12px;
+  margin-bottom: 12px;
+  flex-wrap: wrap;
+}
+
+.stat-item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 50px;
+}
+
+.stat-count {
+  font-size: 14px;
+  font-weight: 600;
+  color: #14171a;
+}
+
+.stat-label {
+  font-size: 11px;
+  color: #657786;
+  margin-top: 2px;
+}
+
+.preview-bio {
+  font-size: 14px;
+  color: #14171a;
+  line-height: 1.4;
+  margin-bottom: 12px;
+  word-wrap: break-word;
+}
+
+.profile-detail {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+}
+
+.detail-icon {
+  font-size: 14px;
+  flex-shrink: 0;
+  margin-top: 1px;
+}
+
+.detail-text {
+  color: #657786;
+  word-wrap: break-word;
+  flex: 1;
+}
+
+.location-tags, .interest-tags {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+  flex: 1;
+}
+
+.location-item, .interest-item {
+  background: #f5f5f5;
+  color: #657786;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  border: 1px solid #e1e8ed;
+}
+
+.interest-item {
+  background: #fff3e0;
+  color: #ff9800;
+  border-color: #ffcc80;
+}
+
+.more-interests {
+  background: #e0e0e0;
+  color: #757575;
+  padding: 2px 6px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.preview-error {
+  padding: 20px;
+  text-align: center;
+  color: #e0245e;
+  font-size: 14px;
+}
+
+/* 滚动条样式 */
+.user-preview-card::-webkit-scrollbar {
+  width: 4px;
+}
+
+.user-preview-card::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.user-preview-card::-webkit-scrollbar-thumb {
+  background: #e1e8ed;
+  border-radius: 2px;
+}
+
+.user-preview-card::-webkit-scrollbar-thumb:hover {
+  background: #c1c8cd;
+}
+
+.selectable {
+  user-select: text;
+  cursor: text;
+}
+
+.selectable:hover {
+  background: rgba(29, 161, 242, 0.05);
+  border-radius: 4px;
+}
+
+/* 帖子中用户链接的悬停效果 */
+a[href*="/u/"]:hover div[class*="jk-"] {
+  background: rgba(29, 161, 242, 0.05);
+  border-radius: 4px;
+  transition: background 0.2s ease;
+}
+
+a[href*="/u/"]:hover img {
+  transform: scale(1.05);
+  transition: transform 0.2s ease;
+} 
