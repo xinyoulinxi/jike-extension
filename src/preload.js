@@ -194,13 +194,19 @@ function createUserPreviewCard() {
     return isUserPage;
   }
   
-  // 判断是否是头像链接
+  // 判断是否是头像链接或用户链接
   function isAvatarLink(link) {
     const img = link.querySelector('img');
     const href = link.href || '';
     
     const isUserLink = href.includes('/u/');
-    const hasAvatar = img && (
+    
+    if (!isUserLink) {
+      return false;
+    }
+    
+    // 检查是否是传统头像链接
+    const hasTraditionalAvatar = img && (
       img.classList.contains('jk-avatar') || 
       img.alt === 'avatar' ||
       img.src.includes('avatar') ||
@@ -210,16 +216,29 @@ function createUserPreviewCard() {
       img.className.includes('profile')
     );
     
-    const result = isUserLink && hasAvatar;
+    // 检查是否是帖子中的用户链接（包含小头像和用户名）
+    const hasInlineUserElement = link.querySelector('div') && 
+                                img && 
+                                link.querySelector('span') &&
+                                img.src.includes('ruguoapp.com');
+    
+    // 检查是否是用户名链接（可能包含类似 jk-1knk2fd 的类名）
+    const hasUserNameElement = link.querySelector('div[class*="jk-"]') &&
+                              link.querySelector('span[class*="jk-"]');
+    
+    const result = isUserLink && (hasTraditionalAvatar || hasInlineUserElement || hasUserNameElement);
     
     if (isUserLink) {
       console.log('检测到用户链接:', {
         href,
-        hasAvatar,
+        hasTraditionalAvatar,
+        hasInlineUserElement,
+        hasUserNameElement,
         imgSrc: img?.src,
         imgClass: img?.className,
         imgAlt: img?.alt,
         linkClass: link.className,
+        linkHTML: link.innerHTML.substring(0, 200),
         result
       });
     }
@@ -238,7 +257,20 @@ function createUserPreviewCard() {
     
     hoverTimeout = setTimeout(() => {
       const uid = extractUID(avatarLink.href);
-      const originalAvatar = avatarLink.querySelector('img')?.src || '';
+      
+      // 获取原始头像，优先使用大头像，如果没有则使用小头像
+      let originalAvatar = '';
+      const img = avatarLink.querySelector('img');
+      if (img && img.src) {
+        originalAvatar = img.src;
+        // 如果是小头像，尝试获取更大尺寸的版本
+        if (originalAvatar.includes('!120x120r')) {
+          originalAvatar = originalAvatar.replace('!120x120r', '!240x240r');
+        } else if (originalAvatar.includes('thumbnail/!120x120r')) {
+          originalAvatar = originalAvatar.replace('thumbnail/!120x120r', 'thumbnail/!240x240r');
+        }
+      }
+      
       if (uid) {
         showPreview(event, uid, originalAvatar);
       }
@@ -1102,6 +1134,18 @@ function addUserPreviewStyles() {
     .selectable:hover {
       background: rgba(29, 161, 242, 0.05);
       border-radius: 4px;
+    }
+    
+    /* 帖子中用户链接的悬停效果 */
+    a[href*="/u/"]:hover div[class*="jk-"] {
+      background: rgba(29, 161, 242, 0.05);
+      border-radius: 4px;
+      transition: background 0.2s ease;
+    }
+    
+    a[href*="/u/"]:hover img {
+      transform: scale(1.05);
+      transition: transform 0.2s ease;
     }
   `;
   document.head.appendChild(style);
