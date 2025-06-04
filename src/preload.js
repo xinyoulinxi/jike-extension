@@ -91,6 +91,32 @@ function createUserPreviewCard() {
     }
   });
 
+  // 添加点击事件监听器，阻止原始头像链接的默认跳转
+  document.addEventListener('click', (e) => {
+    const avatarLink = e.target.closest('a[href*="/u/"]');
+    if (avatarLink && isAvatarLink(avatarLink)) {
+      // 立即清除悬停定时器，防止点击后还触发预览
+      clearTimeout(hoverTimeout);
+      hoverTimeout = null;
+      
+      // 如果预览卡片正在显示，阻止默认跳转并手动跳转
+      if (previewCard.classList.contains('show')) {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        // 获取UID并跳转
+        const uid = extractUID(avatarLink.href);
+        if (uid) {
+          hidePreview();
+          window.location.href = `https://web.okjike.com/u/${uid}`;
+        }
+      } else {
+        // 如果预览没有显示，允许正常跳转，但确保不会触发预览
+        hidePreview();
+      }
+    }
+  });
+
   // 全局鼠标移动事件，用于精确控制预览卡片的显示
   document.addEventListener('mousemove', (e) => {
     if (!previewCard.classList.contains('show')) {
@@ -134,6 +160,40 @@ function createUserPreviewCard() {
     }
   });
   
+  // 监听URL变化，在路由变化时隐藏预览
+  let lastUrl = window.location.href;
+  const urlObserver = new MutationObserver(() => {
+    if (window.location.href !== lastUrl) {
+      lastUrl = window.location.href;
+      hidePreview();
+      clearTimeout(hoverTimeout);
+      hoverTimeout = null;
+    }
+  });
+  
+  urlObserver.observe(document, {
+    subtree: true,
+    childList: true
+  });
+  
+  // 判断是否在个人页面
+  function isOnUserProfilePage() {
+    const currentUrl = window.location.href;
+    const pathname = window.location.pathname;
+    
+    // 检查URL是否匹配个人页面模式
+    const isUserPage = pathname.match(/^\/u\/[^\/]+\/?$/) || 
+                      currentUrl.includes('/u/') && !pathname.includes('/post/') && !pathname.includes('/topic/');
+    
+    console.log('页面检测:', {
+      currentUrl,
+      pathname,
+      isUserPage
+    });
+    
+    return isUserPage;
+  }
+  
   // 判断是否是头像链接
   function isAvatarLink(link) {
     const img = link.querySelector('img');
@@ -169,6 +229,11 @@ function createUserPreviewCard() {
   
   // 鼠标进入事件
   function handleMouseEnter(event, avatarLink) {
+    // 如果在个人页面，不显示预览
+    if (isOnUserProfilePage()) {
+      return;
+    }
+    
     clearHideTimeout();
     
     hoverTimeout = setTimeout(() => {
@@ -177,7 +242,7 @@ function createUserPreviewCard() {
       if (uid) {
         showPreview(event, uid, originalAvatar);
       }
-    }, 500);
+    }, 800);
   }
   
   // 鼠标离开事件
