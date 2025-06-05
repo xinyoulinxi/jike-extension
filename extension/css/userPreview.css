@@ -167,16 +167,14 @@
   padding: 20px 12px 12px;
   z-index: 1;
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: visible;
   min-height: 0;
 }
 
 .preview-content-main {
   padding: 12px 12px 12px;
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: visible;
   min-height: 0;
 }
 
@@ -493,23 +491,23 @@
   font-size: 14px;
 }
 
-/* 滚动条样式优化 - 只在主容器显示 */
-.user-preview-card::-webkit-scrollbar {
+/* 滚动条样式优化 - 应用到实际滚动的容器 */
+.preview-content.loaded::-webkit-scrollbar {
   width: 8px;
 }
 
-.user-preview-card::-webkit-scrollbar-track {
+.preview-content.loaded::-webkit-scrollbar-track {
   background: rgba(241, 243, 244, 0.5);
   border-radius: 4px;
 }
 
-.user-preview-card::-webkit-scrollbar-thumb {
+.preview-content.loaded::-webkit-scrollbar-thumb {
   background: rgba(29, 161, 242, 0.6);
   border-radius: 4px;
   transition: background 0.2s ease;
 }
 
-.user-preview-card::-webkit-scrollbar-thumb:hover {
+.preview-content.loaded::-webkit-scrollbar-thumb:hover {
   background: rgba(29, 161, 242, 0.8);
 }
 
