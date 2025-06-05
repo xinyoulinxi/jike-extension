@@ -172,6 +172,36 @@ function createUserPreviewCard() {
     return isUserPage;
   }
   
+  // 检查是否应该显示预览（新增函数）
+  function shouldShowPreview(targetUid) {
+    const currentUrl = window.location.href;
+    const pathname = window.location.pathname;
+    
+    // 如果不在个人页面，总是显示预览
+    const isUserPage = pathname.match(/^\/u\/[^\/]+\/?$/) || 
+                      currentUrl.includes('/u/') && !pathname.includes('/post/') && !pathname.includes('/topic/');
+    
+    if (!isUserPage) {
+      return true;
+    }
+    
+    // 如果在个人页面，提取当前页面的用户ID
+    const currentUserIdMatch = pathname.match(/\/u\/([^\/]+)/);
+    const currentUserId = currentUserIdMatch ? currentUserIdMatch[1] : null;
+    
+    // 如果目标用户ID与当前页面用户ID不同，显示预览
+    const shouldShow = currentUserId !== targetUid;
+    
+    console.log('预览显示检查:', {
+      isUserPage,
+      currentUserId,
+      targetUid,
+      shouldShow
+    });
+    
+    return shouldShow;
+  }
+  
   // 判断是否是头像链接或用户链接
   function isAvatarLink(link) {
     const img = link.querySelector('img');
@@ -204,7 +234,25 @@ function createUserPreviewCard() {
     const hasUserNameElement = link.querySelector('div[class*="jk-"]') &&
                               link.querySelector('span[class*="jk-"]');
     
-    const result = isUserLink && (hasTraditionalAvatar || hasInlineUserElement || hasUserNameElement);
+    // 检查是否是@用户链接（帖子详情中的@用户）
+    const hasAtUserElement = link.textContent.includes('@') || 
+                            link.querySelector('span') && link.textContent.trim().startsWith('@');
+    
+    // 检查是否是纯文本用户链接（没有头像但有用户名）
+    const hasTextUserElement = !img && link.textContent.trim() && 
+                              (link.querySelector('span') || link.querySelector('div'));
+    
+    // 检查是否是即刻实际的用户链接结构（基于你提供的HTML）
+    const hasJikeUserStructure = link.querySelector('div[class*="jk-"]') && 
+                                 link.querySelector('img[class*="jk-"]') && 
+                                 link.querySelector('span[class*="jk-"]') &&
+                                 img && img.src.includes('ruguoapp.com');
+    
+    // 检查是否有tabindex属性（即刻用户链接的特征）
+    const hasTabIndex = link.querySelector('div[tabindex]') || 
+                       link.querySelector('[tabindex="0"]');
+    
+    const result = isUserLink && (hasTraditionalAvatar || hasInlineUserElement || hasUserNameElement || hasAtUserElement || hasTextUserElement || hasJikeUserStructure || hasTabIndex);
     
     if (isUserLink) {
       console.log('检测到用户链接:', {
@@ -212,11 +260,16 @@ function createUserPreviewCard() {
         hasTraditionalAvatar,
         hasInlineUserElement,
         hasUserNameElement,
+        hasAtUserElement,
+        hasTextUserElement,
+        hasJikeUserStructure,
+        hasTabIndex,
         imgSrc: img?.src,
         imgClass: img?.className,
         imgAlt: img?.alt,
         linkClass: link.className,
-        linkHTML: link.innerHTML.substring(0, 200),
+        linkText: link.textContent.trim(),
+        linkHTML: link.innerHTML.substring(0, 300),
         result
       });
     }
@@ -226,15 +279,16 @@ function createUserPreviewCard() {
   
   // 鼠标进入事件
   function handleMouseEnter(event, avatarLink) {
-    // 如果在个人页面，不显示预览
-    if (isOnUserProfilePage()) {
-      return;
-    }
-    
     clearHideTimeout();
     
     hoverTimeout = setTimeout(() => {
       const uid = extractUID(avatarLink.href);
+      
+      // 使用新的预览显示逻辑
+      if (!shouldShowPreview(uid)) {
+        console.log('跳过显示预览：当前用户自己的链接');
+        return;
+      }
       
       // 获取原始头像，优先使用大头像，如果没有则使用小头像
       let originalAvatar = '';
@@ -248,6 +302,13 @@ function createUserPreviewCard() {
           originalAvatar = originalAvatar.replace('thumbnail/!120x120r', 'thumbnail/!240x240r');
         }
       }
+      
+      console.log('准备显示预览:', {
+        uid,
+        originalAvatar,
+        linkText: avatarLink.textContent.trim(),
+        hasImage: !!img
+      });
       
       if (uid) {
         showPreview(event, uid, originalAvatar);
@@ -312,26 +373,138 @@ function createUserPreviewCard() {
   // 定位预览卡片
   function positionCard(event) {
     const rect = event.target.getBoundingClientRect();
-    const cardWidth = 320;
-    const cardHeight = 300;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
     
-    let left = rect.right + 10;
-    let top = rect.top;
+    // 动态计算卡片尺寸
+    let cardWidth = 320;
+    let cardHeight = 400;
     
-    if (left + cardWidth > window.innerWidth) {
+    // 如果屏幕宽度较小，缩小卡片宽度
+    if (viewportWidth < 768) {
+      cardWidth = Math.min(280, viewportWidth - 40);
+    } else if (viewportWidth < 1024) {
+      cardWidth = Math.min(300, viewportWidth - 100);
+    }
+    
+    // 设置卡片宽度
+    previewCard.style.width = `${cardWidth}px`;
+    
+    let left, top;
+    let position = 'right'; // 默认位置
+    
+    // 1. 优先尝试显示在下方
+    const spaceBelow = viewportHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const spaceRight = viewportWidth - rect.right;
+    const spaceLeft = rect.left;
+    
+    console.log('空间计算:', {
+      spaceBelow,
+      spaceAbove,
+      spaceRight,
+      spaceLeft,
+      cardWidth,
+      cardHeight,
+      viewportWidth,
+      viewportHeight
+    });
+    
+    // 判断最佳显示位置
+    if (spaceBelow >= cardHeight + 10) {
+      // 下方有足够空间
+      position = 'bottom';
+      top = rect.bottom + 10;
+      left = rect.left;
+      
+      // 确保不超出右边界
+      if (left + cardWidth > viewportWidth) {
+        left = viewportWidth - cardWidth - 10;
+      }
+      // 确保不超出左边界
+      if (left < 10) {
+        left = 10;
+      }
+      
+    } else if (spaceAbove >= cardHeight + 10) {
+      // 上方有足够空间
+      position = 'top';
+      top = rect.top - cardHeight - 10;
+      left = rect.left;
+      
+      // 确保不超出右边界
+      if (left + cardWidth > viewportWidth) {
+        left = viewportWidth - cardWidth - 10;
+      }
+      // 确保不超出左边界
+      if (left < 10) {
+        left = 10;
+      }
+      
+    } else if (spaceRight >= cardWidth + 10) {
+      // 右侧有足够空间
+      position = 'right';
+      left = rect.right + 10;
+      top = rect.top;
+      
+      // 确保不超出下边界
+      if (top + cardHeight > viewportHeight) {
+        top = viewportHeight - cardHeight - 10;
+      }
+      // 确保不超出上边界
+      if (top < 10) {
+        top = 10;
+      }
+      
+    } else if (spaceLeft >= cardWidth + 10) {
+      // 左侧有足够空间
+      position = 'left';
       left = rect.left - cardWidth - 10;
+      top = rect.top;
+      
+      // 确保不超出下边界
+      if (top + cardHeight > viewportHeight) {
+        top = viewportHeight - cardHeight - 10;
+      }
+      // 确保不超出上边界
+      if (top < 10) {
+        top = 10;
+      }
+      
+    } else {
+      // 所有方向空间都不够，使用覆盖模式
+      position = 'overlay';
+      
+      // 缩小卡片以适应屏幕
+      const maxWidth = Math.min(cardWidth, viewportWidth - 40);
+      const maxHeight = Math.min(cardHeight, viewportHeight - 40);
+      
+      previewCard.style.width = `${maxWidth}px`;
+      previewCard.style.maxHeight = `${maxHeight}px`;
+      
+      // 居中显示
+      left = (viewportWidth - maxWidth) / 2;
+      top = (viewportHeight - maxHeight) / 2;
+      
+      // 确保不超出边界
+      left = Math.max(10, Math.min(left, viewportWidth - maxWidth - 10));
+      top = Math.max(10, Math.min(top, viewportHeight - maxHeight - 10));
     }
     
-    if (top + cardHeight > window.innerHeight) {
-      top = window.innerHeight - cardHeight - 10;
-    }
-    
-    if (top < 10) {
-      top = 10;
-    }
+    console.log('最终定位:', {
+      position,
+      left,
+      top,
+      cardWidth: previewCard.style.width,
+      finalCardHeight: cardHeight
+    });
     
     previewCard.style.left = `${left}px`;
     previewCard.style.top = `${top}px`;
+    
+    // 添加位置类名用于样式调整
+    previewCard.className = previewCard.className.replace(/position-\w+/g, '');
+    previewCard.classList.add(`position-${position}`);
   }
   
   // 显示加载状态
@@ -664,9 +837,17 @@ function createUserPreviewCard() {
     if (userData.profileInfo.age) profileTags.push(userData.profileInfo.age);
     if (userData.profileInfo.zodiac) profileTags.push(userData.profileInfo.zodiac);
     
+    // 确定要显示的头像
+    const displayAvatar = originalAvatar || userData.avatar;
+    
     contentDiv.innerHTML = `
       <div class="preview-header">
-        ${originalAvatar ? `<img src="${originalAvatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : ''}
+        ${displayAvatar ? 
+          `<img src="${displayAvatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : 
+          `<div class="preview-avatar-placeholder clickable-avatar" data-uid="${uid}">
+            <span class="avatar-initial">${userData.name.charAt(0).toUpperCase()}</span>
+          </div>`
+        }
         <div class="preview-user-info">
           <div class="preview-name">
             ${userData.name}
@@ -771,7 +952,7 @@ function createUserPreviewCard() {
     
     previewCard.appendChild(contentDiv);
     
-    // 添加头像点击事件监听
+    // 添加头像点击事件监听（包括占位符）
     const clickableAvatar = contentDiv.querySelector('.clickable-avatar');
     if (clickableAvatar) {
       clickableAvatar.addEventListener('click', (e) => {

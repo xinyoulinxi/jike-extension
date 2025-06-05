@@ -24,6 +24,80 @@
   pointer-events: auto;
 }
 
+/* 不同位置的动画效果 */
+.user-preview-card.position-bottom {
+  transform-origin: top center;
+}
+
+.user-preview-card.position-bottom.show {
+  transform: scale(1) translateY(0);
+}
+
+.user-preview-card.position-top {
+  transform-origin: bottom center;
+}
+
+.user-preview-card.position-top.show {
+  transform: scale(1) translateY(0);
+}
+
+.user-preview-card.position-left {
+  transform-origin: right center;
+}
+
+.user-preview-card.position-left.show {
+  transform: scale(1) translateX(0);
+}
+
+.user-preview-card.position-right {
+  transform-origin: left center;
+}
+
+.user-preview-card.position-right.show {
+  transform: scale(1) translateX(0);
+}
+
+.user-preview-card.position-overlay {
+  transform-origin: center center;
+  box-shadow: 0 12px 48px rgba(0, 0, 0, 0.2);
+  border: 2px solid #1da1f2;
+}
+
+.user-preview-card.position-overlay.show {
+  transform: scale(1);
+}
+
+/* 响应式调整 */
+@media (max-width: 768px) {
+  .user-preview-card {
+    width: 280px !important;
+    max-width: calc(100vw - 40px);
+    padding: 12px;
+  }
+}
+
+@media (max-width: 480px) {
+  .user-preview-card {
+    width: 260px !important;
+    max-width: calc(100vw - 20px);
+    padding: 10px;
+  }
+  
+  .preview-header {
+    margin-bottom: 8px;
+  }
+  
+  .preview-stats {
+    gap: 8px;
+    margin-bottom: 8px;
+  }
+  
+  .profile-detail {
+    margin-bottom: 6px;
+    font-size: 11px;
+  }
+}
+
 .preview-loading {
   display: flex;
   align-items: center;
@@ -92,6 +166,24 @@
   margin-right: 12px;
   object-fit: cover;
   flex-shrink: 0;
+}
+
+.preview-avatar-placeholder {
+  width: 48px;
+  height: 48px;
+  border-radius: 50%;
+  margin-right: 12px;
+  background: linear-gradient(45deg, #1da1f2, #0084b4);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.avatar-initial {
+  color: white;
+  font-size: 20px;
+  font-weight: 600;
 }
 
 .clickable-avatar {
