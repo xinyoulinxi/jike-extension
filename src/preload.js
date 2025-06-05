@@ -274,7 +274,7 @@ function createUserPreviewCard() {
       if (uid) {
         showPreview(event, uid, originalAvatar);
       }
-    }, 800);
+    }, 500);
   }
   
   // 鼠标离开事件
