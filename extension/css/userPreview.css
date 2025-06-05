@@ -5,8 +5,8 @@
   border-radius: 12px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12);
   border: 1px solid #e1e8ed;
-  padding: 16px;
-  width: 320px;
+  padding: 12px;
+  width: 240px;
   max-height: 500px;
   overflow-y: auto;
   opacity: 0;
@@ -15,6 +15,7 @@
   transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
   pointer-events: auto;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  box-sizing: border-box;
 }
 
 .user-preview-card.show {
@@ -70,17 +71,17 @@
 /* 响应式调整 */
 @media (max-width: 768px) {
   .user-preview-card {
-    width: 280px !important;
+    width: 220px !important;
     max-width: calc(100vw - 40px);
-    padding: 12px;
+    padding: 10px;
   }
 }
 
 @media (max-width: 480px) {
   .user-preview-card {
-    width: 260px !important;
+    width: 200px !important;
     max-width: calc(100vw - 20px);
-    padding: 10px;
+    padding: 8px;
   }
   
   .preview-header {
@@ -88,7 +89,7 @@
   }
   
   .preview-stats {
-    gap: 8px;
+    gap: 6px;
     margin-bottom: 8px;
   }
   
@@ -164,8 +165,10 @@
   height: 48px;
   border-radius: 50%;
   margin-right: 12px;
-  object-fit: cover;
+  object-fit: contain;
+  object-position: center;
   flex-shrink: 0;
+  background: #f5f5f5;
 }
 
 .preview-avatar-placeholder {
@@ -206,6 +209,8 @@
 .preview-user-info {
   flex: 1;
   min-width: 0;
+  max-width: 160px;
+  overflow: hidden;
 }
 
 .preview-name {
@@ -217,6 +222,9 @@
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
+  word-break: break-word;
+  overflow-wrap: break-word;
+  max-width: 100%;
 }
 
 .verified-badge {
@@ -266,28 +274,34 @@
 
 .preview-stats {
   display: flex;
-  gap: 12px;
+  gap: 8px;
   margin-bottom: 12px;
   flex-wrap: wrap;
+  justify-content: flex-start;
+  max-width: 100%;
 }
 
 .stat-item {
   display: flex;
   flex-direction: column;
   align-items: center;
-  min-width: 50px;
+  min-width: 40px;
+  flex: 1;
+  max-width: 60px;
 }
 
 .stat-count {
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
   color: #14171a;
+  word-break: break-all;
 }
 
 .stat-label {
-  font-size: 11px;
+  font-size: 10px;
   color: #657786;
   margin-top: 2px;
+  white-space: nowrap;
 }
 
 .preview-bio {
@@ -297,6 +311,9 @@
   margin-bottom: 12px;
   word-wrap: break-word;
   white-space: pre-wrap;
+  overflow-wrap: break-word;
+  max-width: 100%;
+  text-align: left;
 }
 
 .profile-detail {
@@ -305,6 +322,8 @@
   gap: 8px;
   margin-bottom: 8px;
   font-size: 12px;
+  max-width: 100%;
+  text-align: left;
 }
 
 .detail-icon {
@@ -316,8 +335,10 @@
 .detail-text {
   color: #657786;
   word-wrap: break-word;
-  flex: 1;
   white-space: pre-wrap;
+  overflow-wrap: break-word;
+  flex: 1;
+  max-width: 100%;
 }
 
 .location-tags, .interest-tags {
@@ -605,17 +626,18 @@ body.jike-sidebar-open {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 6px;
-  padding: 10px 20px;
+  gap: 4px;
+  padding: 8px 16px;
   border: none;
   border-radius: 8px;
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
-  min-width: 100px;
-  height: 36px;
+  min-width: 80px;
+  height: 32px;
   margin: 0;
+  max-width: 100%;
 }
 
 .follow-button.follow {
