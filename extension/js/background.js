@@ -9,6 +9,21 @@ chrome.runtime.onInstalled.addListener(() => {
   
   // 不设置自动打开行为，让用户通过popup手动控制
   // chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+  
+  // 创建右键上下文菜单
+  chrome.contextMenus.create({
+    id: 'openSidePanel',
+    title: '打开侧边栏',
+    contexts: ['action'] // 只在插件图标上显示
+  });
+  
+  chrome.contextMenus.create({
+    id: 'openJike',
+    title: '新标签页打开即刻',
+    contexts: ['action']
+  });
+  
+  console.log('右键上下文菜单已创建');
 });
 
 // 检查是否是即刻网站
@@ -21,11 +36,33 @@ function isJikeWebsite(url) {
   }
 }
 
-// 处理插件图标点击事件 - 现在显示popup而不是直接打开sidepanel
-// chrome.action.onClicked 在有default_popup时不会触发，所以这里注释掉
-// chrome.action.onClicked.addListener(async (tab) => {
-//   // 这个事件在有popup时不会触发
-// });
+// 处理右键上下文菜单点击
+chrome.contextMenus.onClicked.addListener(async (info, tab) => {
+  console.log('右键菜单被点击:', info.menuItemId, '标签页:', tab);
+  
+  if (info.menuItemId === 'openSidePanel') {
+    console.log('通过右键菜单打开侧边栏');
+    try {
+      if (!chrome.sidePanel) {
+        console.error('chrome.sidePanel API 不可用');
+        return;
+      }
+      
+      await chrome.sidePanel.open({ windowId: tab.windowId });
+      console.log('侧边栏已通过右键菜单打开');
+    } catch (error) {
+      console.error('通过右键菜单打开侧边栏失败:', error);
+    }
+  } else if (info.menuItemId === 'openJike') {
+    console.log('通过右键菜单打开即刻');
+    try {
+      await chrome.tabs.create({url: 'https://web.okjike.com'});
+      console.log('即刻标签页已通过右键菜单创建');
+    } catch (error) {
+      console.error('通过右键菜单打开即刻失败:', error);
+    }
+  }
+});
 
 // 监听来自popup的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
@@ -85,20 +122,20 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (changeInfo.status === 'complete' && tab.url) {
     console.log('页面加载完成:', tab.url);
-    try {
+      try {
       // 侧边栏在所有域名下都启用
-      await chrome.sidePanel.setOptions({
-        tabId,
-        enabled: true
-      });
+        await chrome.sidePanel.setOptions({
+          tabId,
+          enabled: true
+        });
       
       if (isJikeWebsite(tab.url)) {
         console.log('检测到即刻网站，用户预览功能可用');
       } else {
         console.log('非即刻网站，仅侧边栏功能可用');
       }
-    } catch (error) {
-      console.log('设置侧边栏选项失败:', error);
+      } catch (error) {
+        console.log('设置侧边栏选项失败:', error);
     }
   }
 });
