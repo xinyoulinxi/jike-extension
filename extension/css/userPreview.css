@@ -351,6 +351,21 @@
   border: 1px solid #e1f5fe;
 }
 
+/* 性别标签特定颜色 */
+.profile-tag.gender-male {
+  background: linear-gradient(135deg, #e3f2fd, #bbdefb);
+  color: #1976d2;
+  border: 1px solid #90caf9;
+  font-weight: 500;
+}
+
+.profile-tag.gender-female {
+  background: linear-gradient(135deg, #fce4ec, #f8bbd9);
+  color: #c2185b;
+  border: 1px solid #f48fb1;
+  font-weight: 500;
+}
+
 .preview-stats {
   display: flex;
   gap: 8px;

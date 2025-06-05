@@ -408,7 +408,16 @@ class UIRenderer {
             ${userData.relationMessage ? `<div class="relation-message">${userData.relationMessage}</div>` : ''}
             ${profileTags.length > 0 ? `
               <div class="profile-tags">
-                ${profileTags.map(tag => `<span class="profile-tag">${tag}</span>`).join('')}
+                ${profileTags.map(tag => {
+                  // 为性别标签添加特定的CSS类名
+                  if (tag === '男') {
+                    return `<span class="profile-tag gender-male">${tag}</span>`;
+                  } else if (tag === '女') {
+                    return `<span class="profile-tag gender-female">${tag}</span>`;
+                  } else {
+                    return `<span class="profile-tag">${tag}</span>`;
+                  }
+                }).join('')}
               </div>
             ` : ''}
           </div>
