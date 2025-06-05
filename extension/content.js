@@ -358,153 +358,218 @@ function createUserPreviewCard() {
       currentRequest.abort();
     }
 
-    positionCard(event);
+    // 确保传递正确的链接元素给定位函数
+    const avatarLink = event.target.closest('a[href*="/u/"]');
+    
+    // 先进行初步定位，然后显示加载状态
+    initialPosition(event, avatarLink);
     showLoading();
     
     try {
       const userData = await fetchUserData(uid);
       showUserData(userData, uid, originalAvatar);
+      
+      // 数据加载完成后，重新计算精确位置
+      setTimeout(() => {
+        repositionCard(event, avatarLink);
+      }, 50);
+      
     } catch (error) {
       console.error('获取用户数据失败:', error);
       showError('加载用户信息失败');
     }
   }
   
-  // 定位预览卡片
-  function positionCard(event) {
-    const rect = event.target.getBoundingClientRect();
+  // 初步定位（使用估算高度）
+  function initialPosition(event, avatarLink) {
+    const rect = avatarLink ? avatarLink.getBoundingClientRect() : event.target.getBoundingClientRect();
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     
-    // 动态计算卡片尺寸
-    let cardWidth = 320;
-    let cardHeight = 400;
+    // 估算卡片尺寸
+    let estimatedWidth = 320;
+    let estimatedHeight = 250; // 保守估算，避免过大
     
-    // 如果屏幕宽度较小，缩小卡片宽度
     if (viewportWidth < 768) {
-      cardWidth = Math.min(280, viewportWidth - 40);
-    } else if (viewportWidth < 1024) {
-      cardWidth = Math.min(300, viewportWidth - 100);
+      estimatedWidth = 280;
+      estimatedHeight = 220;
     }
     
-    // 设置卡片宽度
-    previewCard.style.width = `${cardWidth}px`;
-    
-    let left, top;
-    let position = 'right'; // 默认位置
-    
-    // 1. 优先尝试显示在下方
     const spaceBelow = viewportHeight - rect.bottom;
     const spaceAbove = rect.top;
     const spaceRight = viewportWidth - rect.right;
     const spaceLeft = rect.left;
     
-    console.log('空间计算:', {
-      spaceBelow,
-      spaceAbove,
-      spaceRight,
-      spaceLeft,
-      cardWidth,
-      cardHeight,
-      viewportWidth,
-      viewportHeight
-    });
+    let left, top, position;
     
-    // 判断最佳显示位置
-    if (spaceBelow >= cardHeight + 10) {
+    // 简化的位置判断逻辑
+    if (spaceBelow >= estimatedHeight + 20) {
       // 下方有足够空间
       position = 'bottom';
-      top = rect.bottom + 10;
+      top = rect.bottom + 8;
       left = rect.left;
-      
-      // 确保不超出右边界
-      if (left + cardWidth > viewportWidth) {
-        left = viewportWidth - cardWidth - 10;
-      }
-      // 确保不超出左边界
-      if (left < 10) {
-        left = 10;
-      }
-      
-    } else if (spaceAbove >= cardHeight + 10) {
+    } else if (spaceAbove >= estimatedHeight + 20) {
       // 上方有足够空间
       position = 'top';
-      top = rect.top - cardHeight - 10;
+      top = rect.top - estimatedHeight - 8;
       left = rect.left;
-      
-      // 确保不超出右边界
-      if (left + cardWidth > viewportWidth) {
-        left = viewportWidth - cardWidth - 10;
-      }
-      // 确保不超出左边界
-      if (left < 10) {
-        left = 10;
-      }
-      
-    } else if (spaceRight >= cardWidth + 10) {
+    } else if (spaceRight >= estimatedWidth + 20) {
       // 右侧有足够空间
       position = 'right';
-      left = rect.right + 10;
+      left = rect.right + 8;
       top = rect.top;
-      
-      // 确保不超出下边界
-      if (top + cardHeight > viewportHeight) {
-        top = viewportHeight - cardHeight - 10;
-      }
-      // 确保不超出上边界
-      if (top < 10) {
-        top = 10;
-      }
-      
-    } else if (spaceLeft >= cardWidth + 10) {
+    } else if (spaceLeft >= estimatedWidth + 20) {
       // 左侧有足够空间
       position = 'left';
-      left = rect.left - cardWidth - 10;
+      left = rect.left - estimatedWidth - 8;
       top = rect.top;
-      
-      // 确保不超出下边界
-      if (top + cardHeight > viewportHeight) {
-        top = viewportHeight - cardHeight - 10;
-      }
-      // 确保不超出上边界
-      if (top < 10) {
-        top = 10;
-      }
-      
     } else {
-      // 所有方向空间都不够，使用覆盖模式
+      // 覆盖模式
       position = 'overlay';
-      
-      // 缩小卡片以适应屏幕
-      const maxWidth = Math.min(cardWidth, viewportWidth - 40);
-      const maxHeight = Math.min(cardHeight, viewportHeight - 40);
-      
-      previewCard.style.width = `${maxWidth}px`;
-      previewCard.style.maxHeight = `${maxHeight}px`;
-      
-      // 居中显示
-      left = (viewportWidth - maxWidth) / 2;
-      top = (viewportHeight - maxHeight) / 2;
-      
-      // 确保不超出边界
-      left = Math.max(10, Math.min(left, viewportWidth - maxWidth - 10));
-      top = Math.max(10, Math.min(top, viewportHeight - maxHeight - 10));
+      left = (viewportWidth - estimatedWidth) / 2;
+      top = (viewportHeight - estimatedHeight) / 2;
     }
     
-    console.log('最终定位:', {
-      position,
-      left,
-      top,
-      cardWidth: previewCard.style.width,
-      finalCardHeight: cardHeight
-    });
+    // 边界检查
+    if (left + estimatedWidth > viewportWidth) {
+      left = viewportWidth - estimatedWidth - 10;
+    }
+    if (left < 10) {
+      left = 10;
+    }
+    if (top + estimatedHeight > viewportHeight) {
+      top = viewportHeight - estimatedHeight - 10;
+    }
+    if (top < 10) {
+      top = 10;
+    }
     
+    // 设置初始位置
     previewCard.style.left = `${left}px`;
     previewCard.style.top = `${top}px`;
+    previewCard.style.width = `${estimatedWidth}px`;
+    previewCard.style.transform = 'none';
     
-    // 添加位置类名用于样式调整
+    // 添加位置类名
     previewCard.className = previewCard.className.replace(/position-\w+/g, '');
     previewCard.classList.add(`position-${position}`);
+    
+    console.log('初步定位:', {
+      position,
+      估算尺寸: { width: estimatedWidth, height: estimatedHeight },
+      初始坐标: { left, top },
+      目标元素: { top: rect.top, bottom: rect.bottom }
+    });
+  }
+  
+  // 重新定位卡片（使用实际高度）
+  function repositionCard(event, avatarLink) {
+    const rect = avatarLink ? avatarLink.getBoundingClientRect() : event.target.getBoundingClientRect();
+    const actualCardRect = previewCard.getBoundingClientRect();
+    const actualCardHeight = actualCardRect.height;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    
+    // 使用实际卡片宽度和高度
+    const cardWidth = actualCardRect.width;
+    const cardHeight = actualCardHeight;
+    
+    // 获取当前位置
+    const currentLeft = actualCardRect.left;
+    const currentTop = actualCardRect.top;
+    
+    let left, top;
+    let position = 'right';
+    
+    const spaceBelow = viewportHeight - rect.bottom;
+    const spaceAbove = rect.top;
+    const spaceRight = viewportWidth - rect.right;
+    const spaceLeft = rect.left;
+    
+    // 检查是否是小元素
+    const isSmallElement = rect.height < 50 && rect.width < 200;
+    const minSpaceRequired = isSmallElement ? cardHeight * 0.9 : cardHeight + 10;
+    
+    // 重新判断最佳位置
+    if (spaceBelow >= minSpaceRequired) {
+      position = 'bottom';
+      top = rect.bottom + 8;
+      left = rect.left;
+    } else if (spaceAbove >= minSpaceRequired) {
+      position = 'top';
+      top = rect.top - cardHeight - 8;
+      left = rect.left;
+    } else if (spaceRight >= cardWidth + 10) {
+      position = 'right';
+      left = rect.right + 8;
+      top = rect.top;
+    } else if (spaceLeft >= cardWidth + 10) {
+      position = 'left';
+      left = rect.left - cardWidth - 8;
+      top = rect.top;
+    } else {
+      position = 'overlay';
+      left = (viewportWidth - cardWidth) / 2;
+      top = (viewportHeight - cardHeight) / 2;
+    }
+    
+    // 边界检查
+    if (left + cardWidth > viewportWidth) {
+      left = viewportWidth - cardWidth - 10;
+    }
+    if (left < 10) {
+      left = 10;
+    }
+    if (top + cardHeight > viewportHeight) {
+      top = viewportHeight - cardHeight - 10;
+    }
+    if (top < 10) {
+      top = 10;
+    }
+    
+    // 计算位置差异
+    const leftDiff = Math.abs(left - currentLeft);
+    const topDiff = Math.abs(top - currentTop);
+    const needsRepositioning = leftDiff > 5 || topDiff > 5; // 只有差异超过5px才重新定位
+    
+    console.log('重新定位计算:', {
+      实际卡片尺寸: { width: cardWidth, height: cardHeight },
+      当前位置: { left: currentLeft, top: currentTop },
+      计算位置: { left, top },
+      位置差异: { leftDiff, topDiff },
+      需要重新定位: needsRepositioning,
+      最小空间需求: minSpaceRequired
+    });
+    
+    if (needsRepositioning) {
+      console.log('执行位置调整:', {
+        position,
+        从: { left: currentLeft, top: currentTop },
+        到: { left, top },
+        预期间距: position === 'top' ? rect.top - (top + cardHeight) : (top - rect.bottom)
+      });
+      
+      // 应用新位置
+      previewCard.style.left = `${left}px`;
+      previewCard.style.top = `${top}px`;
+      
+      // 更新位置类名
+      previewCard.className = previewCard.className.replace(/position-\w+/g, '');
+      previewCard.classList.add(`position-${position}`);
+      
+      // 验证最终位置
+      setTimeout(() => {
+        const finalRect = previewCard.getBoundingClientRect();
+        console.log('最终位置验证:', {
+          设置位置: { left, top },
+          实际位置: { top: finalRect.top, bottom: finalRect.bottom },
+          目标位置: { top: rect.top, bottom: rect.bottom },
+          实际间距: position === 'top' ? rect.top - finalRect.bottom : finalRect.top - rect.bottom
+        });
+      }, 50);
+    } else {
+      console.log('位置无需调整，保持当前位置');
+    }
   }
   
   // 显示加载状态
@@ -512,7 +577,10 @@ function createUserPreviewCard() {
     previewCard.querySelector('.preview-loading').style.display = 'flex';
     const content = previewCard.querySelector('.preview-content');
     if (content) content.remove();
+    
     previewCard.classList.add('show');
+    
+    console.log('显示加载状态');
   }
   
   // 获取用户数据
@@ -965,6 +1033,30 @@ function createUserPreviewCard() {
         }
       });
     }
+    
+    // 验证内容加载后的实际位置
+    setTimeout(() => {
+      const actualRect = previewCard.getBoundingClientRect();
+      console.log('内容加载后的实际位置:', {
+        计算样式: {
+          left: previewCard.style.left,
+          top: previewCard.style.top,
+          transform: previewCard.style.transform,
+          width: previewCard.style.width,
+          maxHeight: previewCard.style.maxHeight
+        },
+        实际位置: {
+          top: actualRect.top,
+          bottom: actualRect.bottom,
+          left: actualRect.left,
+          right: actualRect.right,
+          width: actualRect.width,
+          height: actualRect.height
+        },
+        CSS类名: previewCard.className,
+        内容高度: contentDiv.offsetHeight
+      });
+    }, 100);
   }
   
   // 显示错误
