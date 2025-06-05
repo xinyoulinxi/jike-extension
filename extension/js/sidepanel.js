@@ -1,5 +1,64 @@
 console.log('jike plus 侧边栏加载完成');
 
+// 工具栏按钮功能
+document.addEventListener('DOMContentLoaded', function() {
+  const refreshBtn = document.getElementById('refreshBtn');
+  const homeBtn = document.getElementById('homeBtn');
+  const iframe = document.getElementById('jikeIframe');
+  
+  console.log('工具栏按钮初始化:', {
+    refreshBtn: !!refreshBtn,
+    homeBtn: !!homeBtn,
+    iframe: !!iframe
+  });
+  
+  // 刷新按钮事件
+  if (refreshBtn) {
+    refreshBtn.addEventListener('click', function() {
+      console.log('点击刷新按钮');
+      
+      // 添加加载状态
+      refreshBtn.style.pointerEvents = 'none';
+      refreshBtn.style.opacity = '0.6';
+      
+      // 刷新iframe
+      if (iframe) {
+        iframe.src = iframe.src;
+        console.log('刷新iframe:', iframe.src);
+      }
+      
+      // 1.5秒后恢复按钮状态
+      setTimeout(() => {
+        refreshBtn.style.pointerEvents = 'auto';
+        refreshBtn.style.opacity = '1';
+      }, 1500);
+    });
+  }
+  
+  // 返回主页按钮事件
+  if (homeBtn) {
+    homeBtn.addEventListener('click', function() {
+      console.log('点击返回主页按钮');
+      
+      // 添加加载状态
+      homeBtn.style.pointerEvents = 'none';
+      homeBtn.style.opacity = '0.6';
+      
+      // 导航到主页
+      if (iframe) {
+        iframe.src = 'https://web.okjike.com';
+        console.log('导航到主页');
+      }
+      
+      // 1.5秒后恢复按钮状态
+      setTimeout(() => {
+        homeBtn.style.pointerEvents = 'auto';
+        homeBtn.style.opacity = '1';
+      }, 1500);
+    });
+  }
+});
+
 // 尝试隐藏可能的固定按钮相关元素
 function hidePinButton() {
   // 移除可能的拖拽区域
@@ -23,7 +82,7 @@ const iframe = document.getElementById('jikeIframe');
 let lastUrl = '';
 setInterval(() => {
   try {
-    if (iframe.contentWindow && iframe.contentWindow.location.href !== lastUrl) {
+    if (iframe && iframe.contentWindow && iframe.contentWindow.location.href !== lastUrl) {
       lastUrl = iframe.contentWindow.location.href;
       console.log('页面导航到:', lastUrl);
     }
