@@ -301,4 +301,198 @@ a[href*="/u/"]:hover div[class*="jk-"] {
 a[href*="/u/"]:hover img {
   transform: scale(1.05);
   transition: transform 0.2s ease;
+}
+
+/* ===== 新增：即刻侧边栏样式 ===== */
+
+#jike-extension-sidebar {
+  position: fixed;
+  top: 0;
+  right: 0;
+  width: 420px;
+  height: 100vh;
+  background: #ffffff;
+  border-left: 1px solid #e1e8ed;
+  box-shadow: -4px 0 20px rgba(0, 0, 0, 0.1);
+  z-index: 2147483647; /* 最高层级 */
+  display: flex;
+  flex-direction: column;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  transition: transform 0.3s ease;
+}
+
+#jike-extension-sidebar.hidden {
+  transform: translateX(100%);
+}
+
+.jike-sidebar-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 16px;
+  background: #f8f9fa;
+  border-bottom: 1px solid #e1e8ed;
+  flex-shrink: 0;
+}
+
+.jike-sidebar-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 16px;
+  font-weight: 600;
+  color: #14171a;
+}
+
+.jike-sidebar-icon {
+  width: 24px;
+  height: 24px;
+}
+
+.jike-sidebar-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.jike-sidebar-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border: none;
+  background: transparent;
+  border-radius: 6px;
+  cursor: pointer;
+  color: #657786;
+  transition: all 0.2s ease;
+}
+
+.jike-sidebar-btn:hover {
+  background: #e1e8ed;
+  color: #14171a;
+}
+
+.jike-sidebar-btn:active {
+  transform: scale(0.95);
+}
+
+.jike-sidebar-content {
+  flex: 1;
+  position: relative;
+  overflow: hidden;
+}
+
+.jike-sidebar-iframe {
+  width: 100%;
+  height: 100%;
+  border: none;
+  background: #ffffff;
+}
+
+.jike-sidebar-resize-handle {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 4px;
+  height: 100%;
+  background: transparent;
+  cursor: ew-resize;
+  z-index: 10;
+}
+
+.jike-sidebar-resize-handle:hover {
+  background: #1da1f2;
+  opacity: 0.5;
+}
+
+.jike-sidebar-resize-handle:active {
+  background: #1da1f2;
+  opacity: 0.8;
+}
+
+/* 响应式设计 */
+@media (max-width: 1200px) {
+  #jike-extension-sidebar {
+    width: 350px;
+  }
+}
+
+@media (max-width: 768px) {
+  #jike-extension-sidebar {
+    width: 100vw;
+    right: 0;
+  }
+  
+  .jike-sidebar-resize-handle {
+    display: none;
+  }
+}
+
+/* 页面布局调整动画 */
+body {
+  transition: margin-right 0.3s ease;
+}
+
+/* 防止侧边栏影响页面滚动 */
+body.jike-sidebar-open {
+  overflow-x: hidden;
+}
+
+/* 加载状态 */
+.jike-sidebar-loading {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  color: #657786;
+}
+
+.jike-sidebar-loading .loading-spinner {
+  width: 24px;
+  height: 24px;
+  border: 2px solid #e1e8ed;
+  border-top: 2px solid #1da1f2;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+/* 错误状态 */
+.jike-sidebar-error {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  text-align: center;
+  color: #e0245e;
+  padding: 20px;
+}
+
+.jike-sidebar-error-icon {
+  font-size: 48px;
+  margin-bottom: 12px;
+}
+
+.jike-sidebar-error-message {
+  font-size: 14px;
+  margin-bottom: 16px;
+}
+
+.jike-sidebar-retry-btn {
+  background: #1da1f2;
+  color: white;
+  border: none;
+  padding: 8px 16px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  transition: background 0.2s ease;
+}
+
+.jike-sidebar-retry-btn:hover {
+  background: #1991db;
 } 

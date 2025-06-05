@@ -2,23 +2,28 @@
   "manifest_version": 3,
   "name": "即刻用户预览",
   "version": "1.0.0",
-  "description": "在即刻网页版中悬停头像显示用户预览卡片",
+  "description": "在即刻网页版中悬停头像显示用户预览卡片，支持侧边栏快速访问",
   "permissions": [
     "activeTab",
-    "storage"
+    "storage",
+    "scripting"
   ],
   "host_permissions": [
     "https://web.okjike.com/*",
-    "https://api.ruguoapp.com/*"
+    "https://api.ruguoapp.com/*",
+    "*://*/*"
   ],
   "content_scripts": [
     {
-      "matches": ["https://web.okjike.com/*"],
+      "matches": ["<all_urls>"],
       "js": ["content.js"],
       "css": ["styles.css"],
       "run_at": "document_end"
     }
   ],
+  "background": {
+    "service_worker": "background.js"
+  },
   "icons": {
     "16": "icons/icon16.png",
     "48": "icons/icon48.png",
@@ -26,6 +31,6 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "即刻用户预览"
+    "default_title": "即刻用户预览 - 点击打开侧边栏"
   }
 } 
