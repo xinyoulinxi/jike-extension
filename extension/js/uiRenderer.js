@@ -34,7 +34,7 @@ class UIRenderer {
     
     try {
       const userData = await apiService.fetchUserData(uid);
-      this.showUserData(userData, uid, originalAvatar);
+      await this.showUserData(userData, uid, originalAvatar);
       
       // 数据加载完成后，重新计算精确位置
       setTimeout(() => {
@@ -323,7 +323,7 @@ class UIRenderer {
   }
 
   // 显示用户数据
-  showUserData(userData, uid, originalAvatar) {
+  async showUserData(userData, uid, originalAvatar) {
     this.previewCard.querySelector('.preview-loading').style.display = 'none';
     
     const contentDiv = document.createElement('div');
@@ -348,6 +348,9 @@ class UIRenderer {
     // 绑定事件
     this.bindCardEvents(contentDiv, uid);
     
+    // 异步获取用户帖子
+    this.loadUserPosts(uid, userData.name);
+    
     // 验证内容加载后的实际位置
     setTimeout(() => {
       const actualRect = this.previewCard.getBoundingClientRect();
@@ -371,6 +374,76 @@ class UIRenderer {
         内容高度: contentDiv.offsetHeight
       });
     }, 100);
+  }
+
+  // 添加滚动支持
+  addScrollSupport(contentDiv) {
+    // 找到可滚动的内容区域
+    const scrollableArea = contentDiv.querySelector('.preview-content-main, .preview-content-overlay');
+    
+    if (scrollableArea) {
+      // 简单的滚轮事件处理，只阻止向上冒泡，不干预滚动本身
+      scrollableArea.addEventListener('wheel', (e) => {
+        // 阻止事件冒泡到页面，但允许在内部正常滚动
+        e.stopPropagation();
+      });
+      
+      console.log('已添加滚轮事件监听到:', scrollableArea.className);
+    }
+  }
+
+  // 异步加载用户帖子
+  async loadUserPosts(uid, userName) {
+    try {
+      console.log('开始加载用户帖子:', { uid, userName });
+      
+      // 先显示加载状态
+      const postsContainer = this.previewCard.querySelector('.user-posts-container');
+      if (!postsContainer) return;
+      
+      postsContainer.innerHTML = `
+        <div class="posts-header">
+          <span class="posts-title">📝 最近动态</span>
+          <div class="posts-loading">
+            <div class="posts-loading-spinner"></div>
+            <span>加载中...</span>
+          </div>
+        </div>
+      `;
+      
+      // 获取用户帖子
+      const posts = await this.apiService.fetchUserPosts(uid, 10);
+      
+      if (posts && posts.length > 0) {
+        postsContainer.innerHTML = this.generatePostsHTML(posts);
+        this.bindPostEvents(postsContainer);
+      } else {
+        postsContainer.innerHTML = `
+          <div class="posts-header">
+            <span class="posts-title">📝 最近动态</span>
+            <span class="posts-week-tip">最近一周</span>
+          </div>
+          <div class="posts-empty">
+            <span class="empty-text">最近一周暂无动态</span>
+          </div>
+        `;
+      }
+    } catch (error) {
+      console.error('加载用户帖子失败:', error);
+      const postsContainer = this.previewCard.querySelector('.user-posts-container');
+      if (postsContainer) {
+        postsContainer.innerHTML = `
+          <div class="posts-header">
+            <span class="posts-title">📝 最近动态</span>
+            <span class="posts-week-tip">最近一周</span>
+          </div>
+          <div class="posts-error">
+            <span class="error-icon">⚠️</span>
+            <span class="error-text">加载失败</span>
+          </div>
+        `;
+      }
+    }
   }
 
   // 生成用户卡片HTML
@@ -511,6 +584,11 @@ class UIRenderer {
           </div>
         ` : ''}
         
+        <!-- 用户帖子容器 -->
+        <div class="user-posts-container">
+          <!-- 帖子将通过异步加载 -->
+        </div>
+        
       ${userData.backgroundImage ? `
           </div>
         </div>
@@ -550,6 +628,94 @@ class UIRenderer {
         </div>
       `}
     `;
+  }
+
+  // 生成用户帖子HTML
+  generatePostsHTML(posts) {
+    return `
+      <div class="posts-header">
+        <span class="posts-title">📝 最近动态</span>
+        <span class="posts-week-tip">最近一周</span>
+        <span class="posts-count">${posts.length}条</span>
+      </div>
+      <div class="posts-list">
+        ${posts.map(post => `
+          <div class="post-item" data-post-id="${post.id}">
+            ${post.topic ? `
+              <div class="post-topic">
+                <span class="topic-icon">${this.getTopicIcon(post.topic.likeIcon)}</span>
+                <span class="topic-name">${post.topic.content}</span>
+              </div>
+            ` : ''}
+            
+            ${post.content ? `
+              <div class="post-content">${post.content}</div>
+            ` : ''}
+            
+            ${post.pictures && post.pictures.length > 0 ? `
+              <div class="post-images">
+                ${post.pictures.slice(0, 3).map(pic => `
+                  <img src="${pic.thumbnailUrl}" class="post-image" alt="图片" loading="lazy">
+                `).join('')}
+                ${post.pictures.length > 3 ? `<span class="more-images">+${post.pictures.length - 3}</span>` : ''}
+              </div>
+            ` : ''}
+            
+            <div class="post-meta">
+              <span class="post-time">${post.timeAgo}</span>
+              <div class="post-stats">
+                ${post.likeCount > 0 ? `<span class="stat-item">❤️ ${post.likeCount}</span>` : ''}
+                ${post.commentCount > 0 ? `<span class="stat-item">💬 ${post.commentCount}</span>` : ''}
+                ${post.repostCount > 0 ? `<span class="stat-item">🔄 ${post.repostCount}</span>` : ''}
+              </div>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  // 获取圈子图标
+  getTopicIcon(likeIcon) {
+    const iconMap = {
+      'showerThought': '🚿',
+      'book': '📚',
+      'music': '🎵',
+      'movie': '🎬',
+      'food': '🍕',
+      'travel': '✈️',
+      'game': '🎮',
+      'fitness': '💪',
+      'photography': '📷',
+      'tech': '💻'
+    };
+    return iconMap[likeIcon] || '💭';
+  }
+
+  // 绑定帖子事件
+  bindPostEvents(postsContainer) {
+    // 点击帖子跳转到详情
+    const postItems = postsContainer.querySelectorAll('.post-item');
+    postItems.forEach(item => {
+      item.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const postId = item.dataset.postId;
+        if (postId) {
+          // 打开帖子详情页
+          window.open(`https://web.okjike.com/originalPost/${postId}`, '_blank');
+        }
+      });
+    });
+
+    // 图片点击事件
+    const postImages = postsContainer.querySelectorAll('.post-image');
+    postImages.forEach(img => {
+      img.addEventListener('click', (e) => {
+        e.stopPropagation();
+        // 可以添加图片预览功能
+        console.log('点击图片:', img.src);
+      });
+    });
   }
 
   // 绑定卡片事件

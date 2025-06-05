@@ -352,6 +352,100 @@ class ApiService {
     
     return await response.json();
   }
+
+  // 获取用户帖子
+  async fetchUserPosts(username, limit = 10) {
+    try {
+      console.log('开始获取用户帖子:', { username, limit });
+      
+      const headers = await this.getAuthHeaders();
+      if (!headers['X-Jike-Access-Token'] && !headers['x-jike-access-token']) {
+        console.warn('无访问令牌，跳过帖子获取');
+        return [];
+      }
+
+      const response = await fetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json, text/plain, */*',
+          'Origin': 'https://web.okjike.com',
+          'Referer': 'https://web.okjike.com/',
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'
+        },
+        body: JSON.stringify({
+          limit: limit,
+          username: username
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`获取用户帖子失败: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('用户帖子原始数据:', data);
+
+      if (data && data.success && data.data) {
+        // 计算一周前的时间
+        const oneWeekAgo = new Date();
+        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+        
+        const posts = data.data
+          .filter(post => {
+            // 只保留最近一周的帖子
+            const postDate = new Date(post.createdAt);
+            return postDate >= oneWeekAgo;
+          })
+          .slice(0, limit)
+          .map(post => {
+            // 格式化时间
+            const formatTime = (timeStr) => {
+              const date = new Date(timeStr);
+              const now = new Date();
+              const diff = now - date;
+              const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+              const hours = Math.floor(diff / (1000 * 60 * 60));
+              const minutes = Math.floor(diff / (1000 * 60));
+              
+              if (days > 0) return `${days}天前`;
+              if (hours > 0) return `${hours}小时前`;
+              if (minutes > 0) return `${minutes}分钟前`;
+              return '刚刚';
+            };
+
+            return {
+              id: post.id,
+              content: post.content || '', // 不截断内容
+              pictures: post.pictures || [],
+              createdAt: post.createdAt,
+              timeAgo: formatTime(post.createdAt),
+              likeCount: post.likeCount || 0,
+              commentCount: post.commentCount || 0,
+              repostCount: post.repostCount || 0,
+              shareCount: post.shareCount || 0,
+              topic: post.topic ? {
+                content: post.topic.content,
+                id: post.topic.id,
+                likeIcon: post.topic.likeIcon
+              } : null,
+              urlsInText: post.urlsInText || [],
+              linkInfo: post.linkInfo || null,
+              type: post.type || 'ORIGINAL_POST'
+            };
+          });
+        
+        console.log('解析后的用户帖子(最近一周):', posts);
+        return posts;
+      }
+
+      return [];
+    } catch (error) {
+      console.error('获取用户帖子时出错:', error);
+      return [];
+    }
+  }
 }
 
 // 导出模块
