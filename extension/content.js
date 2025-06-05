@@ -990,21 +990,6 @@ function createUserPreviewCard() {
               ${profileTags.map(tag => `<span class="profile-tag">${tag}</span>`).join('')}
             </div>
           ` : ''}
-          
-          <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
-            <span class="follow-button-icon">
-              ${isFollowing ? 
-                `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-                </svg>` :
-                `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                  <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
-                  <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
-                </svg>`
-              }
-            </span>
-            <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
-          </button>
         </div>
       </div>
       
@@ -1093,6 +1078,23 @@ function createUserPreviewCard() {
           <span class="detail-text selectable">${userData.profileInfo.weibo}</span>
         </div>
       ` : ''}
+      
+      <div class="preview-actions">
+        <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
+          <span class="follow-button-icon">
+            ${isFollowing ? 
+              `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+              </svg>` :
+              `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+                <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+              </svg>`
+            }
+          </span>
+          <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
+        </button>
+      </div>
     `;
     
     previewCard.appendChild(contentDiv);
