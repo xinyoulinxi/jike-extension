@@ -10,6 +10,8 @@
   max-height: min(90vh, 650px);
   display: flex;
   flex-direction: column;
+  overflow-y: auto;
+  overflow-x: hidden;
   opacity: 0;
   visibility: hidden;
   transform: scale(0.8) translateY(10px);
@@ -18,6 +20,8 @@
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   box-sizing: border-box;
   overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  scroll-behavior: smooth;
 }
 
 .user-preview-card.show {
@@ -161,28 +165,18 @@
   background: white;
   margin-top: -20px;
   border-radius: 20px 20px 0 0;
-  padding: 20px 12px 0px;
+  padding: 20px 12px 12px;
   z-index: 1;
   flex: 1;
-  overflow-y: scroll !important;
-  overflow-x: hidden;
+  overflow: visible;
   min-height: 0;
-  max-height: calc(90vh - 140px);
-  scroll-behavior: smooth;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
 }
 
 .preview-content-main {
-  padding: 12px 12px 0px;
+  padding: 12px 12px 12px;
   flex: 1;
-  overflow-y: scroll !important;
-  overflow-x: hidden;
+  overflow: visible;
   min-height: 0;
-  max-height: calc(90vh - 80px);
-  scroll-behavior: smooth;
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
 }
 
 .preview-loading {
@@ -234,8 +228,7 @@
 .preview-content {
   display: none;
   flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: visible;
 }
 
 .preview-content.loaded {
@@ -244,6 +237,7 @@
   animation: slideInUp 0.4s ease;
   height: 100%;
   max-height: 100%;
+  overflow: visible;
 }
 
 .preview-header {
@@ -497,35 +491,29 @@
   font-size: 14px;
 }
 
-/* 滚动条样式优化 */
-.preview-content-main::-webkit-scrollbar,
-.preview-content-overlay::-webkit-scrollbar {
+/* 滚动条样式优化 - 只在主容器显示 */
+.user-preview-card::-webkit-scrollbar {
   width: 8px;
 }
 
-.preview-content-main::-webkit-scrollbar-track,
-.preview-content-overlay::-webkit-scrollbar-track {
+.user-preview-card::-webkit-scrollbar-track {
   background: rgba(241, 243, 244, 0.5);
   border-radius: 4px;
 }
 
-.preview-content-main::-webkit-scrollbar-thumb,
-.preview-content-overlay::-webkit-scrollbar-thumb {
+.user-preview-card::-webkit-scrollbar-thumb {
   background: rgba(29, 161, 242, 0.6);
   border-radius: 4px;
   transition: background 0.2s ease;
 }
 
-.preview-content-main::-webkit-scrollbar-thumb:hover,
-.preview-content-overlay::-webkit-scrollbar-thumb:hover {
+.user-preview-card::-webkit-scrollbar-thumb:hover {
   background: rgba(29, 161, 242, 0.8);
 }
 
-/* 触摸设备滚动优化 */
+/* 确保其他容器不显示滚动条 */
 .preview-content-main,
 .preview-content-overlay {
-  -webkit-overflow-scrolling: touch;
-  overscroll-behavior: contain;
   scroll-behavior: smooth;
 }
 
@@ -750,37 +738,36 @@ body.jike-sidebar-open {
   background: #1991db;
 }
 
-/* 关注按钮样式 */
+/* 关注按钮样式 - 移到右上角 */
 .preview-actions {
-  margin-top: 0;
-  padding: 12px;
-  border-top: 1px solid #e1e8ed;
-  background: white;
-  border-radius: 0 0 12px 12px;
-  flex-shrink: 0;
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  border: none;
   display: flex;
   justify-content: center;
-  position: sticky;
-  bottom: 0;
-  z-index: 2;
+  z-index: 10;
 }
 
 .follow-button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  gap: 4px;
-  padding: 8px 16px;
+  gap: 3px;
+  padding: 6px 12px;
   border: none;
-  border-radius: 8px;
-  font-size: 13px;
+  border-radius: 6px;
+  font-size: 11px;
   font-weight: 500;
   cursor: pointer;
   transition: all 0.2s ease;
-  min-width: 80px;
-  height: 32px;
+  min-width: 60px;
+  height: 26px;
   margin: 0;
-  max-width: 100%;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
 }
 
 .follow-button.follow {
@@ -833,14 +820,6 @@ body.jike-sidebar-open {
   border-top: 2px solid currentColor;
   border-radius: 50%;
   animation: spin 1s linear infinite;
-}
-
-/* 内容滚动区域 */
-.preview-content-scroll {
-  flex: 1;
-  overflow-y: auto;
-  overflow-x: hidden;
-  padding-bottom: 12px;
 }
 
 /* 用户帖子样式 */
