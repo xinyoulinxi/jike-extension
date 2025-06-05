@@ -236,7 +236,13 @@
         controls.style.cssText = 'display: flex !important; gap: 8px !important;';
         
         const refreshBtn = document.createElement('button');
-        refreshBtn.innerHTML = '🔄';
+        refreshBtn.innerHTML = `
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="m3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+        `;
         refreshBtn.title = '刷新';
         refreshBtn.style.cssText = `
           display: flex !important;
@@ -250,12 +256,26 @@
           cursor: pointer !important;
           color: #657786 !important;
           font-size: 14px !important;
+          transition: all 0.2s ease !important;
         `;
         refreshBtn.addEventListener('click', () => {
           const iframe = sidebar.querySelector('iframe');
           if (iframe) {
+            // 添加刷新动画
+            refreshBtn.style.transform = 'rotate(360deg)';
+            setTimeout(() => {
+              refreshBtn.style.transform = 'rotate(0deg)';
+            }, 500);
             iframe.src = iframe.src;
           }
+        });
+        refreshBtn.addEventListener('mouseenter', () => {
+          refreshBtn.style.background = '#e1e8ed';
+          refreshBtn.style.transform = 'scale(1.1)';
+        });
+        refreshBtn.addEventListener('mouseleave', () => {
+          refreshBtn.style.background = 'transparent';
+          refreshBtn.style.transform = 'scale(1)';
         });
         
         const closeBtn = document.createElement('button');
@@ -310,6 +330,7 @@
         
         document.body.appendChild(sidebar);
         
+        // 调整页面布局，使用固定的420px宽度
         document.body.style.marginRight = '420px';
         document.body.style.transition = 'margin-right 0.3s ease';
         
