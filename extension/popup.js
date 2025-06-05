@@ -1,4 +1,5 @@
-// 即刻用户预览插件 - Popup 脚本
+// jike plus - Popup Script
+console.log('jike plus popup 脚本加载');
 
 // 检查当前标签页状态
 chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
@@ -17,12 +18,22 @@ chrome.tabs.query({active: true, currentWindow: true}, function(tabs) {
 
 // 等待DOM加载完成
 document.addEventListener('DOMContentLoaded', function() {
-  // 侧边栏切换按钮
-  const toggleSidebarBtn = document.getElementById('toggle-sidebar');
-  if (toggleSidebarBtn) {
-    toggleSidebarBtn.addEventListener('click', () => {
-      console.log('用户点击侧边栏切换按钮');
-      chrome.runtime.sendMessage({action: 'toggleSidebar'});
+  console.log('popup DOM 加载完成');
+  
+  const openSidebarBtn = document.getElementById('openSidebarBtn');
+  
+  if (openSidebarBtn) {
+    openSidebarBtn.addEventListener('click', function() {
+      console.log('点击打开侧边栏按钮');
+      
+      // 发送消息给background script
+      chrome.runtime.sendMessage({
+        action: 'toggleSidebar'
+      }, function(response) {
+        console.log('侧边栏切换响应:', response);
+      });
+      
+      // 关闭popup
       window.close();
     });
   }
@@ -36,4 +47,6 @@ document.addEventListener('DOMContentLoaded', function() {
       window.close();
     });
   }
+  
+  console.log('jike plus popup 初始化完成');
 }); 

@@ -1,11 +1,11 @@
-// 即刻用户预览插件 - Background Service Worker
+// jike plus - Background Service Worker
 // 使用Chrome官方Side Panel API
 
-console.log('Background script loaded - 使用官方Side Panel API');
+console.log('jike plus Background script loaded - 使用官方Side Panel API');
 
 // 插件安装时的初始化
 chrome.runtime.onInstalled.addListener(() => {
-  console.log('插件已安装，初始化Side Panel');
+  console.log('jike plus 插件已安装，初始化Side Panel');
   
   // 设置点击插件图标时打开侧边栏
   chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })

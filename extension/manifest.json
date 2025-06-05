@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
-  "name": "即刻用户预览",
+  "name": "jike plus",
   "version": "1.0.0",
-  "description": "在即刻网页版中悬停头像显示用户预览卡片，支持侧边栏快速访问",
+  "description": "即刻增强插件：用户预览卡片 + 侧边栏快速访问",
   "permissions": [
     "activeTab",
     "storage",
@@ -36,7 +36,7 @@
   },
   "action": {
     "default_popup": "popup.html",
-    "default_title": "即刻用户预览 - 点击打开侧边栏"
+    "default_title": "jike plus - 点击打开侧边栏"
   },
   "web_accessible_resources": [
     {
