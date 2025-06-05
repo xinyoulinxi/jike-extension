@@ -37,23 +37,20 @@ document.addEventListener('DOMContentLoaded', function() {
     });
   });
   
-  // 只在扩展环境中加载和保存设置
+  // 只在扩展环境中加载设置和绑定保存功能
   if (isExtensionContext) {
     // 加载保存的设置
     loadSettings();
     
-    // 绑定设置变更事件
-    const postCountInput = document.getElementById('postCount');
-    const directSidePanelInput = document.getElementById('directSidePanel');
-    
-    if (postCountInput) {
-      postCountInput.addEventListener('change', saveSettings);
-      postCountInput.addEventListener('input', saveSettings);
+    // 绑定保存按钮事件
+    const saveButton = document.getElementById('saveSettings');
+    if (saveButton) {
+      saveButton.addEventListener('click', handleSaveSettings);
+      console.log('保存按钮事件已绑定');
+    } else {
+      console.error('未找到保存按钮');
     }
     
-    if (directSidePanelInput) {
-      directSidePanelInput.addEventListener('change', saveSettings);
-    }
   } else {
     console.warn('非扩展环境，设置功能不可用');
     // 在非扩展环境中显示提示
@@ -65,6 +62,13 @@ document.addEventListener('DOMContentLoaded', function() {
         control.style.pointerEvents = 'none';
       }
     });
+    
+    // 禁用保存按钮
+    const saveButton = document.getElementById('saveSettings');
+    if (saveButton) {
+      saveButton.disabled = true;
+      saveButton.textContent = '⚠️ 非扩展环境';
+    }
     
     // 添加提示信息
     const generalTab = document.getElementById('general-tab');
@@ -127,129 +131,102 @@ function loadSettings() {
   });
 }
 
-// 保存设置
-function saveSettings() {
+// 处理保存设置
+function handleSaveSettings() {
   if (!isExtensionContext) {
-    console.warn('非扩展环境，跳过设置保存');
+    showStatus('非扩展环境，无法保存设置', 'error');
     return;
   }
   
   const postCountInput = document.getElementById('postCount');
   const directSidePanelInput = document.getElementById('directSidePanel');
+  const saveButton = document.getElementById('saveSettings');
   
   if (!postCountInput || !directSidePanelInput) {
-    console.error('设置输入元素未找到', {
-      postCountInput: !!postCountInput,
-      directSidePanelInput: !!directSidePanelInput
-    });
+    console.error('设置输入元素未找到');
+    showStatus('输入元素未找到', 'error');
     return;
   }
   
-  const postCount = parseInt(postCountInput.value);
+  // 禁用保存按钮防重复点击
+  saveButton.disabled = true;
+  saveButton.textContent = '⏳ 保存中...';
+  
+  const postCountRaw = postCountInput.value.trim();
   const directSidePanel = directSidePanelInput.checked;
   
   console.log('准备保存设置:', { 
-    postCount, 
-    directSidePanel,
-    postCountRaw: postCountInput.value,
-    directSidePanelRaw: directSidePanelInput.checked
+    postCountRaw, 
+    directSidePanel
   });
   
-  // 验证帖子数量范围
-  if (postCount < 5 || postCount > 20 || isNaN(postCount)) {
-    console.warn('帖子数量超出范围，自动调整');
-    const correctedValue = Math.max(5, Math.min(20, isNaN(postCount) ? 10 : postCount));
-    postCountInput.value = correctedValue;
-    
-    // 修正后重新保存
-    setTimeout(() => saveSettings(), 100);
+  // 验证帖子数量
+  const postCount = parseInt(postCountRaw);
+  
+  if (!postCountRaw || isNaN(postCount)) {
+    showStatus('请输入有效的帖子数量', 'error');
+    resetSaveButton();
     return;
   }
   
-  // 首先读取当前存储的值进行对比
-  chrome.storage.sync.get(['postCount', 'directSidePanel'], function(currentItems) {
-    console.log('当前存储的设置:', currentItems);
-    console.log('即将保存的设置:', { postCount, directSidePanel });
-    
-    // 检查是否真的有变化
-    const hasChanges = currentItems.postCount !== postCount || currentItems.directSidePanel !== directSidePanel;
-    console.log('设置是否有变化:', hasChanges);
-    
-    chrome.storage.sync.set({
-      postCount: postCount,
-      directSidePanel: directSidePanel
-    }, function() {
-      if (chrome.runtime.lastError) {
-        console.error('设置保存失败:', chrome.runtime.lastError);
-        showToast('❌ 设置保存失败');
-      } else {
-        console.log('设置保存成功:', { postCount, directSidePanel });
-        
-        // 立即验证保存结果
-        chrome.storage.sync.get(['postCount', 'directSidePanel'], function(savedItems) {
-          console.log('保存后验证设置:', savedItems);
-          
-          if (savedItems.directSidePanel === directSidePanel) {
-            console.log('✅ directSidePanel保存验证成功');
-          } else {
-            console.error('❌ directSidePanel保存验证失败', {
-              expected: directSidePanel,
-              actual: savedItems.directSidePanel
-            });
-          }
-        });
-        
-        // 显示保存成功提示
-        showToast('✅ 设置已保存');
-      }
+  if (postCount < 5 || postCount > 20) {
+    // 获取存储的值来恢复
+    chrome.storage.sync.get(['postCount'], function(items) {
+      const storedValue = items.postCount || 10;
+      postCountInput.value = storedValue;
+      showStatus(`帖子数量必须在5-20之间，已恢复为 ${storedValue}`, 'warning');
+      resetSaveButton();
     });
+    return;
+  }
+  
+  // 执行保存
+  chrome.storage.sync.set({
+    postCount: postCount,
+    directSidePanel: directSidePanel
+  }, function() {
+    if (chrome.runtime.lastError) {
+      console.error('设置保存失败:', chrome.runtime.lastError);
+      showStatus('设置保存失败: ' + chrome.runtime.lastError.message, 'error');
+      resetSaveButton();
+    } else {
+      console.log('设置保存成功:', { postCount, directSidePanel });
+      showStatus('设置保存成功！', 'success');
+      
+      // 重置按钮状态
+      setTimeout(() => {
+        resetSaveButton();
+      }, 1500);
+    }
   });
 }
 
-// 显示提示
-function showToast(message) {
-  // 移除现有的toast
-  const existingToast = document.querySelector('.settings-toast');
-  if (existingToast) {
-    existingToast.remove();
+// 重置保存按钮状态
+function resetSaveButton() {
+  const saveButton = document.getElementById('saveSettings');
+  if (saveButton) {
+    saveButton.disabled = false;
+    saveButton.textContent = '💾 保存设置';
+  }
+}
+
+// 显示状态信息
+function showStatus(message, type = 'success') {
+  const statusDiv = document.getElementById('saveStatus');
+  if (!statusDiv) return;
+  
+  // 清除之前的状态类
+  statusDiv.className = 'save-status';
+  statusDiv.classList.add(type);
+  statusDiv.textContent = message;
+  
+  // 自动清除状态信息
+  if (type === 'success') {
+    setTimeout(() => {
+      statusDiv.textContent = '';
+      statusDiv.className = 'save-status';
+    }, 3000);
   }
   
-  const toast = document.createElement('div');
-  toast.className = 'settings-toast';
-  toast.style.cssText = `
-    position: fixed;
-    top: 20px;
-    right: 20px;
-    background: #1da1f2;
-    color: white;
-    padding: 12px 20px;
-    border-radius: 8px;
-    font-size: 14px;
-    font-weight: 500;
-    box-shadow: 0 4px 12px rgba(29, 161, 242, 0.3);
-    z-index: 10001;
-    opacity: 0;
-    transform: translateX(100%);
-    transition: all 0.3s ease;
-  `;
-  toast.textContent = message;
-  
-  document.body.appendChild(toast);
-  
-  // 显示动画
-  setTimeout(() => {
-    toast.style.opacity = '1';
-    toast.style.transform = 'translateX(0)';
-  }, 100);
-  
-  // 自动隐藏
-  setTimeout(() => {
-    toast.style.opacity = '0';
-    toast.style.transform = 'translateX(100%)';
-    setTimeout(() => {
-      if (toast.parentNode) {
-        toast.parentNode.removeChild(toast);
-      }
-    }, 300);
-  }, 2000);
+  console.log(`状态显示 [${type}]:`, message);
 } 

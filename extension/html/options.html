@@ -450,6 +450,61 @@
         padding: 20px;
       }
     }
+    
+    /* 保存按钮样式 */
+    .save-section {
+      margin-top: 40px;
+      text-align: center;
+      padding: 20px;
+      border-top: 1px solid #e1e8ed;
+    }
+    
+    .save-button {
+      background: linear-gradient(45deg, #1da1f2, #0084b4);
+      color: white;
+      border: none;
+      padding: 12px 32px;
+      border-radius: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.3s ease;
+      box-shadow: 0 4px 12px rgba(29, 161, 242, 0.3);
+    }
+    
+    .save-button:hover {
+      transform: translateY(-2px);
+      box-shadow: 0 6px 20px rgba(29, 161, 242, 0.4);
+    }
+    
+    .save-button:active {
+      transform: translateY(0);
+    }
+    
+    .save-button:disabled {
+      background: #ccc;
+      cursor: not-allowed;
+      transform: none;
+      box-shadow: none;
+    }
+    
+    .save-status {
+      margin-top: 12px;
+      font-size: 14px;
+      min-height: 20px;
+    }
+    
+    .save-status.success {
+      color: #00c851;
+    }
+    
+    .save-status.error {
+      color: #ff4444;
+    }
+    
+    .save-status.warning {
+      color: #ffbb33;
+    }
   </style>
 </head>
 <body>
@@ -489,7 +544,7 @@
                 </div>
                 <div class="setting-control">
                   <div class="number-input">
-                    <input type="number" id="postCount" min="5" max="20" value="10">
+                    <input type="text" id="postCount" value="10" placeholder="请输入数量">
                     <span class="unit">条</span>
                     <span class="range">(5-20)</span>
                   </div>
@@ -512,6 +567,12 @@
                   </label>
                 </div>
               </div>
+            </div>
+            
+            <!-- 保存按钮 -->
+            <div class="save-section">
+              <button id="saveSettings" class="save-button">💾 保存设置</button>
+              <div id="saveStatus" class="save-status"></div>
             </div>
           </div>
         </div>
@@ -668,12 +729,12 @@
     
     <div class="footer">
       <div class="version-info">
-        jike plus v1.1.0 - 让即刻体验更美好
+        jike plus v1.1.0 - 让即刻体验更美好 | 作者：<a href="https://github.com/xinyoulinxi" target="_blank" style="color: #1da1f2; text-decoration: none;">ylvoid</a>
       </div>
       <div class="links">
         <a href="https://web.okjike.com" class="link" target="_blank">即刻官网</a>
-        <a href="#" class="link">使用帮助</a>
-        <a href="#" class="link">反馈建议</a>
+        <a href="https://github.com/xinyoulinxi" class="link" target="_blank">📡 GitHub</a>
+        <a href="https://github.com/xinyoulinxi/jike_client" class="link" target="_blank">💻 源码仓库</a>
       </div>
     </div>
   </div>
