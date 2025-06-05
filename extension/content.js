@@ -358,8 +358,18 @@ function createUserPreviewCard() {
       currentRequest.abort();
     }
 
+    // 防止重复触发同一个用户的预览
+    if (previewCard.classList.contains('show') && 
+        previewCard.dataset.currentUid === uid) {
+      console.log('预览已显示，跳过重复触发:', uid);
+      return;
+    }
+
     // 确保传递正确的链接元素给定位函数
     const avatarLink = event.target.closest('a[href*="/u/"]');
+    
+    // 标记当前显示的用户
+    previewCard.dataset.currentUid = uid;
     
     // 先进行初步定位，然后显示加载状态
     initialPosition(event, avatarLink);
@@ -388,11 +398,11 @@ function createUserPreviewCard() {
     
     // 估算卡片尺寸
     let estimatedWidth = 320;
-    let estimatedHeight = 250; // 保守估算，避免过大
+    let estimatedHeight = 200; // 进一步降低估算高度
     
     if (viewportWidth < 768) {
       estimatedWidth = 280;
-      estimatedHeight = 220;
+      estimatedHeight = 180;
     }
     
     const spaceBelow = viewportHeight - rect.bottom;
@@ -402,23 +412,25 @@ function createUserPreviewCard() {
     
     let left, top, position;
     
-    // 简化的位置判断逻辑
-    if (spaceBelow >= estimatedHeight + 20) {
+    // 更保守的空间判断
+    const minSpaceBuffer = 30; // 增加缓冲区
+    
+    if (spaceBelow >= estimatedHeight + minSpaceBuffer) {
       // 下方有足够空间
       position = 'bottom';
       top = rect.bottom + 8;
       left = rect.left;
-    } else if (spaceAbove >= estimatedHeight + 20) {
+    } else if (spaceAbove >= estimatedHeight + minSpaceBuffer) {
       // 上方有足够空间
       position = 'top';
       top = rect.top - estimatedHeight - 8;
       left = rect.left;
-    } else if (spaceRight >= estimatedWidth + 20) {
+    } else if (spaceRight >= estimatedWidth + minSpaceBuffer) {
       // 右侧有足够空间
       position = 'right';
       left = rect.right + 8;
       top = rect.top;
-    } else if (spaceLeft >= estimatedWidth + 20) {
+    } else if (spaceLeft >= estimatedWidth + minSpaceBuffer) {
       // 左侧有足够空间
       position = 'left';
       left = rect.left - estimatedWidth - 8;
@@ -430,15 +442,27 @@ function createUserPreviewCard() {
       top = (viewportHeight - estimatedHeight) / 2;
     }
     
-    // 边界检查
-    if (left + estimatedWidth > viewportWidth) {
+    // 严格的边界检查
+    if (left + estimatedWidth > viewportWidth - 10) {
       left = viewportWidth - estimatedWidth - 10;
     }
     if (left < 10) {
       left = 10;
     }
-    if (top + estimatedHeight > viewportHeight) {
-      top = viewportHeight - estimatedHeight - 10;
+    if (top + estimatedHeight > viewportHeight - 10) {
+      if (position === 'bottom') {
+        // 如果下方空间不够，强制切换到上方
+        position = 'top';
+        top = rect.top - estimatedHeight - 8;
+        if (top < 10) {
+          // 上方也不够，使用覆盖模式
+          position = 'overlay';
+          top = 10;
+          left = (viewportWidth - estimatedWidth) / 2;
+        }
+      } else {
+        top = viewportHeight - estimatedHeight - 10;
+      }
     }
     if (top < 10) {
       top = 10;
@@ -458,7 +482,8 @@ function createUserPreviewCard() {
       position,
       估算尺寸: { width: estimatedWidth, height: estimatedHeight },
       初始坐标: { left, top },
-      目标元素: { top: rect.top, bottom: rect.bottom }
+      目标元素: { top: rect.top, bottom: rect.bottom },
+      可用空间: { spaceBelow, spaceAbove, spaceRight, spaceLeft }
     });
   }
   
@@ -488,22 +513,37 @@ function createUserPreviewCard() {
     
     // 检查是否是小元素
     const isSmallElement = rect.height < 50 && rect.width < 200;
-    const minSpaceRequired = isSmallElement ? cardHeight * 0.9 : cardHeight + 10;
+    const minSpaceRequired = isSmallElement ? cardHeight + 20 : cardHeight + 30; // 增加缓冲区
     
-    // 重新判断最佳位置
+    // 重新判断最佳位置，更严格的空间检查
     if (spaceBelow >= minSpaceRequired) {
       position = 'bottom';
       top = rect.bottom + 8;
       left = rect.left;
+      
+      // 检查是否会超出底部
+      if (top + cardHeight > viewportHeight - 10) {
+        console.log('下方空间不足，切换到上方');
+        if (spaceAbove >= minSpaceRequired) {
+          position = 'top';
+          top = rect.top - cardHeight - 8;
+          left = rect.left;
+        } else {
+          // 都不够，使用覆盖模式
+          position = 'overlay';
+          left = (viewportWidth - cardWidth) / 2;
+          top = Math.max(10, (viewportHeight - cardHeight) / 2);
+        }
+      }
     } else if (spaceAbove >= minSpaceRequired) {
       position = 'top';
       top = rect.top - cardHeight - 8;
       left = rect.left;
-    } else if (spaceRight >= cardWidth + 10) {
+    } else if (spaceRight >= cardWidth + 20) {
       position = 'right';
       left = rect.right + 8;
       top = rect.top;
-    } else if (spaceLeft >= cardWidth + 10) {
+    } else if (spaceLeft >= cardWidth + 20) {
       position = 'left';
       left = rect.left - cardWidth - 8;
       top = rect.top;
@@ -513,15 +553,16 @@ function createUserPreviewCard() {
       top = (viewportHeight - cardHeight) / 2;
     }
     
-    // 边界检查
-    if (left + cardWidth > viewportWidth) {
+    // 严格的边界检查
+    if (left + cardWidth > viewportWidth - 10) {
       left = viewportWidth - cardWidth - 10;
     }
     if (left < 10) {
       left = 10;
     }
-    if (top + cardHeight > viewportHeight) {
+    if (top + cardHeight > viewportHeight - 10) {
       top = viewportHeight - cardHeight - 10;
+      console.log('强制调整到屏幕内:', { 原top: top + cardHeight - viewportHeight + 10, 新top: top });
     }
     if (top < 10) {
       top = 10;
@@ -538,7 +579,13 @@ function createUserPreviewCard() {
       计算位置: { left, top },
       位置差异: { leftDiff, topDiff },
       需要重新定位: needsRepositioning,
-      最小空间需求: minSpaceRequired
+      最小空间需求: minSpaceRequired,
+      边界检查: {
+        会超出右边: left + cardWidth > viewportWidth - 10,
+        会超出底部: top + cardHeight > viewportHeight - 10,
+        会超出左边: left < 10,
+        会超出顶部: top < 10
+      }
     });
     
     if (needsRepositioning) {
@@ -560,11 +607,18 @@ function createUserPreviewCard() {
       // 验证最终位置
       setTimeout(() => {
         const finalRect = previewCard.getBoundingClientRect();
+        const actualGap = position === 'top' ? rect.top - finalRect.bottom : finalRect.top - rect.bottom;
         console.log('最终位置验证:', {
           设置位置: { left, top },
           实际位置: { top: finalRect.top, bottom: finalRect.bottom },
           目标位置: { top: rect.top, bottom: rect.bottom },
-          实际间距: position === 'top' ? rect.top - finalRect.bottom : finalRect.top - rect.bottom
+          实际间距: actualGap,
+          是否在屏幕内: {
+            右边: finalRect.right <= viewportWidth,
+            底部: finalRect.bottom <= viewportHeight,
+            左边: finalRect.left >= 0,
+            顶部: finalRect.top >= 0
+          }
         });
       }, 50);
     } else {
@@ -713,6 +767,9 @@ function createUserPreviewCard() {
     
     const user = data.user;
     const name = user.screenName || user.username || '未知用户';
+    
+    // 检查关注状态
+    const isFollowing = user.following === true || user.isFollowing === true || false;
     
     const stats = {};
     if (user.statsCount) {
@@ -882,10 +939,12 @@ function createUserPreviewCard() {
       profileInfo,
       userLevel,
       isVerified,
-      verifyMessage
+      verifyMessage,
+      isFollowing
     };
     console.log('API解析结果:', result);
     console.log('性别识别结果:', profileInfo.gender);
+    console.log('关注状态:', isFollowing);
     if (user.profileTags) {
       console.log('用户标签:', user.profileTags.map(tag => tag.text));
     }
@@ -908,6 +967,9 @@ function createUserPreviewCard() {
     // 确定要显示的头像
     const displayAvatar = originalAvatar || userData.avatar;
     
+    // 检查关注状态（从用户数据中获取，如果没有则默认为未关注）
+    const isFollowing = userData.isFollowing || false;
+    
     contentDiv.innerHTML = `
       <div class="preview-header">
         ${displayAvatar ? 
@@ -928,6 +990,21 @@ function createUserPreviewCard() {
               ${profileTags.map(tag => `<span class="profile-tag">${tag}</span>`).join('')}
             </div>
           ` : ''}
+          
+          <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
+            <span class="follow-button-icon">
+              ${isFollowing ? 
+                `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>` :
+                `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+                  <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+                </svg>`
+              }
+            </span>
+            <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
+          </button>
         </div>
       </div>
       
@@ -1034,6 +1111,15 @@ function createUserPreviewCard() {
       });
     }
     
+    // 添加关注按钮事件监听
+    const followButton = contentDiv.querySelector('.follow-button');
+    if (followButton) {
+      followButton.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        await handleFollowAction(followButton);
+      });
+    }
+    
     // 验证内容加载后的实际位置
     setTimeout(() => {
       const actualRect = previewCard.getBoundingClientRect();
@@ -1059,6 +1145,147 @@ function createUserPreviewCard() {
     }, 100);
   }
   
+  // 处理关注/取消关注操作
+  async function handleFollowAction(button) {
+    const uid = button.dataset.uid;
+    const isCurrentlyFollowing = button.dataset.following === 'true';
+    
+    // 设置加载状态
+    button.disabled = true;
+    const iconElement = button.querySelector('.follow-button-icon');
+    const textElement = button.querySelector('.follow-button-text');
+    
+    // 显示加载动画
+    iconElement.innerHTML = '<div class="follow-button-loading"></div>';
+    textElement.textContent = isCurrentlyFollowing ? '取消中...' : '关注中...';
+    
+    try {
+      const authHeaders = await getAuthHeaders();
+      const apiUrl = isCurrentlyFollowing ? 
+        'https://api.ruguoapp.com/1.0/userRelation/unfollow' :
+        'https://api.ruguoapp.com/1.0/userRelation/follow';
+      
+      console.log(`${isCurrentlyFollowing ? '取消关注' : '关注'}用户:`, uid);
+      
+      const response = await fetch(apiUrl, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': 'application/json, text/plain, */*',
+          'Origin': 'https://web.okjike.com',
+          'Referer': 'https://web.okjike.com/',
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
+          ...authHeaders
+        },
+        body: JSON.stringify({
+          username: uid
+        })
+      });
+      
+      if (response.ok) {
+        const result = await response.json();
+        console.log(`${isCurrentlyFollowing ? '取消关注' : '关注'}成功:`, result);
+        
+        // 更新按钮状态
+        const newFollowingState = !isCurrentlyFollowing;
+        button.dataset.following = newFollowingState.toString();
+        button.className = `follow-button ${newFollowingState ? 'unfollow' : 'follow'}`;
+        
+        // 更新图标和文本
+        iconElement.innerHTML = newFollowingState ? 
+          `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>` :
+          `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+            <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+          </svg>`;
+        
+        textElement.textContent = newFollowingState ? '已关注' : '关注';
+        
+        // 显示成功提示
+        showFollowToast(newFollowingState ? '关注成功' : '取消关注成功');
+        
+      } else {
+        const errorText = await response.text();
+        console.error(`${isCurrentlyFollowing ? '取消关注' : '关注'}失败:`, response.status, errorText);
+        showFollowToast(`${isCurrentlyFollowing ? '取消关注' : '关注'}失败，请重试`);
+        
+        // 恢复原始状态
+        iconElement.innerHTML = isCurrentlyFollowing ? 
+          `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>` :
+          `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+            <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+          </svg>`;
+        
+        textElement.textContent = isCurrentlyFollowing ? '已关注' : '关注';
+      }
+      
+    } catch (error) {
+      console.error(`${isCurrentlyFollowing ? '取消关注' : '关注'}请求失败:`, error);
+      showFollowToast('网络错误，请重试');
+      
+      // 恢复原始状态
+      iconElement.innerHTML = isCurrentlyFollowing ? 
+        `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>` :
+        `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+          <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+        </svg>`;
+      
+      textElement.textContent = isCurrentlyFollowing ? '已关注' : '关注';
+    } finally {
+      button.disabled = false;
+    }
+  }
+  
+  // 显示关注操作提示
+  function showFollowToast(message) {
+    // 创建提示元素
+    const toast = document.createElement('div');
+    toast.style.cssText = `
+      position: fixed;
+      top: 20px;
+      right: 20px;
+      background: #1da1f2;
+      color: white;
+      padding: 12px 20px;
+      border-radius: 8px;
+      font-size: 14px;
+      font-weight: 500;
+      box-shadow: 0 4px 12px rgba(29, 161, 242, 0.3);
+      z-index: 10001;
+      opacity: 0;
+      transform: translateX(100%);
+      transition: all 0.3s ease;
+    `;
+    toast.textContent = message;
+    
+    document.body.appendChild(toast);
+    
+    // 显示动画
+    setTimeout(() => {
+      toast.style.opacity = '1';
+      toast.style.transform = 'translateX(0)';
+    }, 100);
+    
+    // 自动隐藏
+    setTimeout(() => {
+      toast.style.opacity = '0';
+      toast.style.transform = 'translateX(100%)';
+      setTimeout(() => {
+        if (toast.parentNode) {
+          toast.parentNode.removeChild(toast);
+        }
+      }, 300);
+    }, 3000);
+  }
+  
   // 显示错误
   function showError(message) {
     previewCard.querySelector('.preview-loading').style.display = 'none';
@@ -1073,6 +1300,9 @@ function createUserPreviewCard() {
   // 隐藏预览卡片
   function hidePreview() {
     previewCard.classList.remove('show');
+    
+    // 清除当前用户标记
+    delete previewCard.dataset.currentUid;
     
     setTimeout(() => {
       const content = previewCard.querySelector('.preview-content');

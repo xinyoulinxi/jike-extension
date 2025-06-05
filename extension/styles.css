@@ -587,4 +587,74 @@ body.jike-sidebar-open {
 
 .jike-sidebar-retry-btn:hover {
   background: #1991db;
+}
+
+/* 关注按钮样式 */
+.follow-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 8px 16px;
+  border: none;
+  border-radius: 6px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-width: 80px;
+  height: 32px;
+  margin-top: 12px;
+}
+
+.follow-button.follow {
+  background: #1da1f2;
+  color: white;
+}
+
+.follow-button.follow:hover {
+  background: #1991db;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(29, 161, 242, 0.3);
+}
+
+.follow-button.unfollow {
+  background: #f7f9fa;
+  color: #657786;
+  border: 1px solid #e1e8ed;
+}
+
+.follow-button.unfollow:hover {
+  background: #ffebee;
+  color: #e53e3e;
+  border-color: #e53e3e;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(229, 62, 62, 0.2);
+}
+
+.follow-button:active {
+  transform: translateY(0);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+}
+
+.follow-button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.follow-button-icon {
+  width: 16px;
+  height: 16px;
+  flex-shrink: 0;
+}
+
+.follow-button-loading {
+  width: 16px;
+  height: 16px;
+  border: 2px solid transparent;
+  border-top: 2px solid currentColor;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
 } 
