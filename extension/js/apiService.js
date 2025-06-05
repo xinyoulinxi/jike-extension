@@ -132,18 +132,12 @@ class ApiService {
 
   // 解析API返回的用户数据
   parseApiUserData(data) {
-    console.log('开始解析API用户数据...');
+    console.log('开始解析API数据:', data);
     
-    if (!data || !data.user) {
-      throw new Error('API返回数据格式错误');
-    }
-    
-    const user = data.user;
+    const user = data.user || data;
     const name = user.screenName || user.username || '未知用户';
     
-    // 检查关注状态
-    const isFollowing = user.following === true || user.isFollowing === true || false;
-    
+    // 解析统计数据
     const stats = {};
     if (user.statsCount) {
       if (user.statsCount.followingCount !== undefined) {
@@ -155,62 +149,64 @@ class ApiService {
       if (user.statsCount.respectedCount !== undefined) {
         stats['夸夸'] = user.statsCount.respectedCount.toString();
       }
-      if (user.statsCount.topicCreatedCount !== undefined) {
-        stats['创建圈子'] = user.statsCount.topicCreatedCount.toString();
-      }
-      if (user.statsCount.topicSubscribedCount !== undefined) {
-        stats['订阅圈子'] = user.statsCount.topicSubscribedCount.toString();
+      if (user.statsCount.topicCreated !== undefined) {
+        stats['创建圈子'] = user.statsCount.topicCreated.toString();
       }
     }
     
+    // 获取个人简介
     const bio = user.bio || user.briefIntro || '';
+    
+    // 解析地理位置
     const location = [];
+    if (user.city || user.province || user.country) {
+      // 这里可以根据需要添加地理位置解析逻辑
+      // 目前先从profileTags中获取
+    }
+    
+    // 解析个人信息
     const profileInfo = {
       gender: '',
-      zodiac: '',
+      zodiac: user.zodiac || '',
       age: '',
       occupation: '',
       school: '',
       company: '',
-      interests: []
+      interests: [],
+      email: '',
+      weibo: ''
     };
     
-    // 首先检查API直接返回的性别信息
+    // 解析性别
     if (user.gender) {
-      if (user.gender === 'MALE' || user.gender === 'male' || user.gender === 'M') {
+      if (user.gender === 'MALE') {
         profileInfo.gender = '男';
-      } else if (user.gender === 'FEMALE' || user.gender === 'female' || user.gender === 'F') {
+      } else if (user.gender === 'FEMALE') {
         profileInfo.gender = '女';
       }
     }
     
-    // 检查用户基本信息中的性别
-    if (user.profile && user.profile.gender) {
-      const gender = user.profile.gender.toLowerCase();
-      if (gender.includes('male') && !gender.includes('female')) {
-        profileInfo.gender = '男';
-      } else if (gender.includes('female')) {
-        profileInfo.gender = '女';
+    // 解析学校信息
+    if (user.school && user.school.name) {
+      profileInfo.school = user.school.name;
+      if (user.school.major && user.school.major.trim() !== '') {
+        profileInfo.school += ` · ${user.school.major}`;
+      }
+      if (user.school.enrollmentYear) {
+        profileInfo.school += ` · ${user.school.enrollmentYear}级`;
       }
     }
     
     // 解析个人标签获取更多信息
     if (user.profileTags) {
       for (const tag of user.profileTags) {
-        if (tag.type === 'NORMAL' && tag.text) {
+        if (tag.text) {
           const text = tag.text.trim();
           
           // 地理位置
           if (text.includes('市') || text.includes('省') || text.includes('区') || 
               text.includes('国') || text.includes('州') || text.length < 20) {
             location.push(text);
-          }
-          
-          // 星座识别
-          const zodiacSigns = ['白羊座', '金牛座', '双子座', '巨蟹座', '狮子座', '处女座', 
-                              '天秤座', '天蝎座', '射手座', '摩羯座', '水瓶座', '双鱼座'];
-          if (zodiacSigns.some(sign => text.includes(sign))) {
-            profileInfo.zodiac = text;
           }
           
           // 年龄识别
@@ -234,12 +230,6 @@ class ApiService {
             profileInfo.occupation = text;
           }
           
-          // 学校识别
-          if (text.includes('大学') || text.includes('学院') || text.includes('University') || 
-              text.includes('College') || text.includes('校友')) {
-            profileInfo.school = text;
-          }
-          
           // 公司识别
           if (text.includes('公司') || text.includes('科技') || text.includes('集团') || 
               text.includes('有限') || text.includes('Inc') || text.includes('Ltd')) {
@@ -253,24 +243,6 @@ class ApiService {
                                   '猫', '狗', '植物', '花卉', '手工', 'DIY'];
           if (interestKeywords.some(keyword => text.includes(keyword))) {
             profileInfo.interests.push(text);
-          }
-          
-          // 性别识别 - 改进逻辑（只有在还没有识别到性别时才进行）
-          if (!profileInfo.gender) {
-            const genderKeywords = {
-              male: ['男', '男生', '先生', 'Male', 'male', 'M', '♂', '男性', '帅哥', '小哥哥'],
-              female: ['女', '女生', '女士', 'Female', 'female', 'F', '♀', '女性', '美女', '小姐姐', '妹子']
-            };
-            
-            // 检查是否包含性别关键词
-            const isMale = genderKeywords.male.some(keyword => text.includes(keyword));
-            const isFemale = genderKeywords.female.some(keyword => text.includes(keyword));
-            
-            if (isMale && !isFemale) {
-              profileInfo.gender = '男';
-            } else if (isFemale && !isMale) {
-              profileInfo.gender = '女';
-            }
           }
         }
       }
@@ -291,6 +263,7 @@ class ApiService {
       }
     }
     
+    // 获取头像
     let avatar = '';
     if (user.avatarImage && user.avatarImage.picUrl) {
       avatar = user.avatarImage.picUrl;
@@ -298,10 +271,32 @@ class ApiService {
       avatar = user.profileImageUrl;
     }
     
+    // 获取背景图片
+    let backgroundImage = '';
+    console.log('背景图片解析调试:', {
+      hasBackgroundImage: !!user.backgroundImage,
+      backgroundImageObject: user.backgroundImage,
+      hasPicUrl: user.backgroundImage && user.backgroundImage.picUrl,
+      picUrl: user.backgroundImage && user.backgroundImage.picUrl
+    });
+    
+    if (user.backgroundImage && user.backgroundImage.picUrl) {
+      backgroundImage = user.backgroundImage.picUrl;
+      console.log('成功获取背景图片URL:', backgroundImage);
+    } else {
+      console.log('未找到背景图片或picUrl字段');
+    }
+    
     // 获取用户等级和认证信息
-    const userLevel = user.level || '';
+    const userLevel = user.isSponsor ? 'Yellow' : '';
     const isVerified = user.isVerified || false;
     const verifyMessage = user.verifyMessage || '';
+    
+    // 获取关注状态
+    const isFollowing = user.following || false;
+    
+    // 获取关系信息
+    const relationMessage = data.relationMessage || '';
     
     const result = { 
       name, 
@@ -309,18 +304,20 @@ class ApiService {
       bio, 
       location, 
       avatar, 
+      backgroundImage,
       profileInfo,
       userLevel,
       isVerified,
       verifyMessage,
-      isFollowing
+      isFollowing,
+      relationMessage
     };
+    
     console.log('API解析结果:', result);
-    console.log('性别识别结果:', profileInfo.gender);
+    console.log('背景图片:', backgroundImage);
     console.log('关注状态:', isFollowing);
-    if (user.profileTags) {
-      console.log('用户标签:', user.profileTags.map(tag => tag.text));
-    }
+    console.log('关系信息:', relationMessage);
+    
     return result;
   }
 

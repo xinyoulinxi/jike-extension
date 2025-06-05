@@ -347,131 +347,152 @@ class UIRenderer {
 
   // 生成用户卡片HTML
   generateUserCardHTML(userData, uid, displayAvatar, isFollowing, profileTags) {
+    // 调试背景图片
+    console.log('生成用户卡片HTML - 背景图片检查:', {
+      hasBackgroundImage: !!userData.backgroundImage,
+      backgroundImageUrl: userData.backgroundImage,
+      userData: userData
+    });
+    
     return `
-      <div class="preview-header">
-        ${displayAvatar ? 
-          `<img src="${displayAvatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : 
-          `<div class="preview-avatar-placeholder clickable-avatar" data-uid="${uid}">
-            <span class="avatar-initial">${userData.name.charAt(0).toUpperCase()}</span>
-          </div>`
-        }
-        <div class="preview-user-info">
-          <div class="preview-name">
-            ${userData.name}
-            ${userData.isVerified ? '<span class="verified-badge">✓</span>' : ''}
-            ${userData.userLevel ? `<span class="user-level">Lv.${userData.userLevel}</span>` : ''}
+      ${userData.backgroundImage ? `
+        <div class="preview-background-section">
+          <div class="preview-background-image">
+            <img loading="lazy" src="${userData.backgroundImage}" class="preview-bg-img" style="opacity: 1;" onload="console.log('背景图片加载成功:', this.src)" onerror="console.error('背景图片加载失败:', this.src)">
           </div>
-          ${userData.verifyMessage ? `<div class="verify-message">${userData.verifyMessage}</div>` : ''}
-          ${profileTags.length > 0 ? `
-            <div class="profile-tags">
-              ${profileTags.map(tag => `<span class="profile-tag">${tag}</span>`).join('')}
+          <div class="preview-content-overlay">
+      ` : '<div class="preview-content-main">'}
+      
+        <div class="preview-header">
+          ${displayAvatar ? 
+            `<img src="${displayAvatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : 
+            `<div class="preview-avatar-placeholder clickable-avatar" data-uid="${uid}">
+              <span class="avatar-initial">${userData.name.charAt(0).toUpperCase()}</span>
+            </div>`
+          }
+          <div class="preview-user-info">
+            <div class="preview-name">
+              ${userData.name}
+              ${userData.isVerified ? '<span class="verified-badge">✓</span>' : ''}
+              ${userData.userLevel ? `<span class="user-level">Lv.${userData.userLevel}</span>` : ''}
+            </div>
+            ${userData.verifyMessage ? `<div class="verify-message">${userData.verifyMessage}</div>` : ''}
+            ${userData.relationMessage ? `<div class="relation-message">${userData.relationMessage}</div>` : ''}
+            ${profileTags.length > 0 ? `
+              <div class="profile-tags">
+                ${profileTags.map(tag => `<span class="profile-tag">${tag}</span>`).join('')}
+              </div>
+            ` : ''}
+          </div>
+        </div>
+        
+        <div class="preview-stats">
+          ${userData.stats['关注'] ? `
+            <div class="stat-item">
+              <span class="stat-count">${userData.stats['关注']}</span>
+              <span class="stat-label">关注</span>
+            </div>
+          ` : ''}
+          ${userData.stats['被关注'] ? `
+            <div class="stat-item">
+              <span class="stat-count">${userData.stats['被关注']}</span>
+              <span class="stat-label">被关注</span>
+            </div>
+          ` : ''}
+          ${userData.stats['夸夸'] ? `
+            <div class="stat-item">
+              <span class="stat-count">${userData.stats['夸夸']}</span>
+              <span class="stat-label">夸夸</span>
+            </div>
+          ` : ''}
+          ${userData.stats['创建圈子'] ? `
+            <div class="stat-item">
+              <span class="stat-count">${userData.stats['创建圈子']}</span>
+              <span class="stat-label">创建圈子</span>
             </div>
           ` : ''}
         </div>
-      </div>
-      
-      <div class="preview-stats">
-        ${userData.stats['关注'] ? `
-          <div class="stat-item">
-            <span class="stat-count">${userData.stats['关注']}</span>
-            <span class="stat-label">关注</span>
+        
+        ${userData.bio ? `<div class="preview-bio selectable">${userData.bio}</div>` : ''}
+        
+        ${userData.profileInfo.occupation ? `
+          <div class="profile-detail">
+            <span class="detail-icon">💼</span>
+            <span class="detail-text selectable">${userData.profileInfo.occupation}</span>
           </div>
         ` : ''}
-        ${userData.stats['被关注'] ? `
-          <div class="stat-item">
-            <span class="stat-count">${userData.stats['被关注']}</span>
-            <span class="stat-label">被关注</span>
+        
+        ${userData.profileInfo.school ? `
+          <div class="profile-detail">
+            <span class="detail-icon">🎓</span>
+            <span class="detail-text selectable">${userData.profileInfo.school}</span>
           </div>
         ` : ''}
-        ${userData.stats['夸夸'] ? `
-          <div class="stat-item">
-            <span class="stat-count">${userData.stats['夸夸']}</span>
-            <span class="stat-label">夸夸</span>
+        
+        ${userData.profileInfo.company ? `
+          <div class="profile-detail">
+            <span class="detail-icon">🏢</span>
+            <span class="detail-text selectable">${userData.profileInfo.company}</span>
           </div>
         ` : ''}
-        ${userData.stats['创建圈子'] ? `
-          <div class="stat-item">
-            <span class="stat-count">${userData.stats['创建圈子']}</span>
-            <span class="stat-label">创建圈子</span>
+        
+        ${userData.location.length > 0 ? `
+          <div class="profile-detail">
+            <span class="detail-icon">📍</span>
+            <div class="location-tags">
+              ${userData.location.map(loc => `<span class="location-item selectable">${loc}</span>`).join('')}
+            </div>
           </div>
         ` : ''}
-      </div>
-      
-      ${userData.bio ? `<div class="preview-bio selectable">${userData.bio}</div>` : ''}
-      
-      ${userData.profileInfo.occupation ? `
-        <div class="profile-detail">
-          <span class="detail-icon">💼</span>
-          <span class="detail-text selectable">${userData.profileInfo.occupation}</span>
+        
+        ${userData.profileInfo.interests.length > 0 ? `
+          <div class="profile-detail">
+            <span class="detail-icon">❤️</span>
+            <div class="interest-tags">
+              ${userData.profileInfo.interests.slice(0, 3).map(interest => 
+                `<span class="interest-item selectable">${interest}</span>`
+              ).join('')}
+              ${userData.profileInfo.interests.length > 3 ? 
+                `<span class="more-interests">${userData.profileInfo.interests.length - 3}+</span>` : ''}
+            </div>
+          </div>
+        ` : ''}
+        
+        ${userData.profileInfo.email ? `
+          <div class="profile-detail">
+            <span class="detail-icon">📧</span>
+            <span class="detail-text selectable">${userData.profileInfo.email}</span>
+          </div>
+        ` : ''}
+        
+        ${userData.profileInfo.weibo ? `
+          <div class="profile-detail">
+            <span class="detail-icon">📱</span>
+            <span class="detail-text selectable">${userData.profileInfo.weibo}</span>
+          </div>
+        ` : ''}
+        
+        <div class="preview-actions">
+          <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
+            <span class="follow-button-icon">
+              ${isFollowing ? 
+                `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>` :
+                `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+                  <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+                </svg>`
+              }
+            </span>
+            <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
+          </button>
         </div>
-      ` : ''}
-      
-      ${userData.profileInfo.school ? `
-        <div class="profile-detail">
-          <span class="detail-icon">🎓</span>
-          <span class="detail-text selectable">${userData.profileInfo.school}</span>
-        </div>
-      ` : ''}
-      
-      ${userData.profileInfo.company ? `
-        <div class="profile-detail">
-          <span class="detail-icon">🏢</span>
-          <span class="detail-text selectable">${userData.profileInfo.company}</span>
-        </div>
-      ` : ''}
-      
-      ${userData.location.length > 0 ? `
-        <div class="profile-detail">
-          <span class="detail-icon">📍</span>
-          <div class="location-tags">
-            ${userData.location.map(loc => `<span class="location-item selectable">${loc}</span>`).join('')}
+        
+      ${userData.backgroundImage ? `
           </div>
         </div>
-      ` : ''}
-      
-      ${userData.profileInfo.interests.length > 0 ? `
-        <div class="profile-detail">
-          <span class="detail-icon">❤️</span>
-          <div class="interest-tags">
-            ${userData.profileInfo.interests.slice(0, 3).map(interest => 
-              `<span class="interest-item selectable">${interest}</span>`
-            ).join('')}
-            ${userData.profileInfo.interests.length > 3 ? 
-              `<span class="more-interests">${userData.profileInfo.interests.length - 3}+</span>` : ''}
-          </div>
-        </div>
-      ` : ''}
-      
-      ${userData.profileInfo.email ? `
-        <div class="profile-detail">
-          <span class="detail-icon">📧</span>
-          <span class="detail-text selectable">${userData.profileInfo.email}</span>
-        </div>
-      ` : ''}
-      
-      ${userData.profileInfo.weibo ? `
-        <div class="profile-detail">
-          <span class="detail-icon">📱</span>
-          <span class="detail-text selectable">${userData.profileInfo.weibo}</span>
-        </div>
-      ` : ''}
-      
-      <div class="preview-actions">
-        <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
-          <span class="follow-button-icon">
-            ${isFollowing ? 
-              `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
-              </svg>` :
-              `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-                <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
-                <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
-              </svg>`
-            }
-          </span>
-          <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
-        </button>
-      </div>
+      ` : '</div>'}
     `;
   }
 
@@ -617,6 +638,20 @@ class UIRenderer {
         }
       }, 300);
     }, 3000);
+  }
+
+  // 隐藏预览卡片
+  hidePreview() {
+    this.previewCard.classList.remove('show');
+    this.previewCard.dataset.currentUid = '';
+    
+    // 清理内容
+    setTimeout(() => {
+      const content = this.previewCard.querySelector('.preview-content');
+      if (content) {
+        content.remove();
+      }
+    }, 300);
   }
 }
 
