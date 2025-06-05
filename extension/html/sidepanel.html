@@ -29,6 +29,24 @@
       border: none;
       background: #ffffff;
     }
+    
+    /* 隐藏Chrome侧边栏的固定按钮 */
+    ::-webkit-scrollbar {
+      display: none;
+    }
+    
+    /* 尝试隐藏可能的固定按钮元素 */
+    body {
+      -webkit-app-region: no-drag;
+    }
+    
+    /* 确保没有额外的UI元素 */
+    html {
+      -webkit-user-select: none;
+      -moz-user-select: none;
+      -ms-user-select: none;
+      user-select: none;
+    }
   </style>
 </head>
 <body>
@@ -41,6 +59,23 @@
 
   <script>
     console.log('jike plus 侧边栏加载完成');
+    
+    // 尝试隐藏可能的固定按钮相关元素
+    function hidePinButton() {
+      // 移除可能的拖拽区域
+      document.body.style.webkitAppRegion = 'no-drag';
+      
+      // 尝试隐藏可能的按钮元素
+      const possibleButtons = document.querySelectorAll('button, [role="button"]');
+      possibleButtons.forEach(btn => {
+        if (btn.title && (btn.title.includes('pin') || btn.title.includes('固定'))) {
+          btn.style.display = 'none';
+        }
+      });
+    }
+    
+    // 页面加载后执行
+    window.addEventListener('load', hidePinButton);
     
     const iframe = document.getElementById('jikeIframe');
     
@@ -61,6 +96,8 @@
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') {
         console.log('侧边栏变为可见');
+        // 再次尝试隐藏固定按钮
+        setTimeout(hidePinButton, 100);
       } else {
         console.log('侧边栏变为隐藏');
       }
