@@ -392,17 +392,19 @@ class UIRenderer {
       ` : '<div class="preview-content-main">'}
       
         <div class="preview-header">
-          ${displayAvatar ? 
-            `<img src="${displayAvatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : 
-            `<div class="preview-avatar-placeholder clickable-avatar" data-uid="${uid}">
-              <span class="avatar-initial">${userData.name.charAt(0).toUpperCase()}</span>
-            </div>`
-          }
+          <div class="preview-avatar-container">
+            ${displayAvatar ? 
+              `<img src="${displayAvatar}" alt="avatar" class="preview-avatar clickable-avatar" data-uid="${uid}">` : 
+              `<div class="preview-avatar-placeholder clickable-avatar" data-uid="${uid}">
+                <span class="avatar-initial">${userData.name.charAt(0).toUpperCase()}</span>
+              </div>`
+            }
+            ${userData.userLevel ? `<img width="14" height="14" loading="lazy" src="https://cdnv2.ruguoapp.com/resources/userProfile/DEFAULT_STROKED_SPONSOR_ICON_LIGHT.png" class="sponsor-icon" alt="sponsor">` : ''}
+          </div>
           <div class="preview-user-info">
             <div class="preview-name">
               ${userData.name}
               ${userData.isVerified ? '<span class="verified-badge">✓</span>' : ''}
-              ${userData.userLevel ? `<span class="user-level">Lv.${userData.userLevel}</span>` : ''}
             </div>
             ${userData.verifyMessage ? `<div class="verify-message">${userData.verifyMessage}</div>` : ''}
             ${userData.relationMessage ? `<div class="relation-message">${userData.relationMessage}</div>` : ''}
@@ -509,6 +511,9 @@ class UIRenderer {
           </div>
         ` : ''}
         
+      ${userData.backgroundImage ? `
+          </div>
+        </div>
         <div class="preview-actions">
           <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
             <span class="follow-button-icon">
@@ -525,11 +530,25 @@ class UIRenderer {
             <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
           </button>
         </div>
-        
-      ${userData.backgroundImage ? `
-          </div>
+      ` : `
         </div>
-      ` : '</div>'}
+        <div class="preview-actions">
+          <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
+            <span class="follow-button-icon">
+              ${isFollowing ? 
+                `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M12 4.5L6.5 10L4 7.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>` :
+                `<svg width="17" height="16" viewBox="0 0 17 16" fill="none" xmlns="http://www.w3.org/2000/svg">
+                  <path d="M3.41675 8H14.0834" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+                  <path d="M8.75 2.6665L8.75 13.3332" stroke="currentColor" stroke-width="1.66667" stroke-linecap="round"></path>
+                </svg>`
+              }
+            </span>
+            <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
+          </button>
+        </div>
+      `}
     `;
   }
 

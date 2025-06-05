@@ -7,7 +7,9 @@
   border: 1px solid #e1e8ed;
   padding: 0;
   width: 240px;
-  max-height: 500px;
+  max-height: min(90vh, 600px);
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
@@ -159,12 +161,20 @@
   background: white;
   margin-top: -20px;
   border-radius: 20px 20px 0 0;
-  padding: 20px 12px 12px;
+  padding: 20px 12px 0px;
   z-index: 1;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
 }
 
 .preview-content-main {
-  padding: 12px;
+  padding: 12px 12px 0px;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  min-height: 0;
 }
 
 .preview-loading {
@@ -215,11 +225,18 @@
 
 .preview-content {
   display: none;
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .preview-content.loaded {
-  display: block;
+  display: flex;
+  flex-direction: column;
   animation: slideInUp 0.4s ease;
+  height: 100%;
+  max-height: 100%;
+  overflow: hidden;
 }
 
 .preview-header {
@@ -709,11 +726,17 @@ body.jike-sidebar-open {
 
 /* 关注按钮样式 */
 .preview-actions {
-  margin-top: 16px;
-  padding-top: 12px;
+  margin-top: 0;
+  padding: 12px;
   border-top: 1px solid #e1e8ed;
+  background: white;
+  border-radius: 0 0 12px 12px;
+  flex-shrink: 0;
   display: flex;
   justify-content: center;
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
 }
 
 .follow-button {
@@ -784,4 +807,34 @@ body.jike-sidebar-open {
   border-top: 2px solid currentColor;
   border-radius: 50%;
   animation: spin 1s linear infinite;
+}
+
+/* 内容滚动区域 */
+.preview-content-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding-bottom: 12px;
+}
+
+/* 滚动条优化 */
+.preview-content-main::-webkit-scrollbar,
+.preview-content-overlay::-webkit-scrollbar {
+  width: 4px;
+}
+
+.preview-content-main::-webkit-scrollbar-track,
+.preview-content-overlay::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.preview-content-main::-webkit-scrollbar-thumb,
+.preview-content-overlay::-webkit-scrollbar-thumb {
+  background: #e1e8ed;
+  border-radius: 2px;
+}
+
+.preview-content-main::-webkit-scrollbar-thumb:hover,
+.preview-content-overlay::-webkit-scrollbar-thumb:hover {
+  background: #c1c8cd;
 } 
