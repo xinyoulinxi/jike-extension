@@ -1,0 +1,252 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>即刻侧边栏</title>
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+    
+    html, body {
+      height: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #ffffff;
+      overflow: hidden;
+    }
+    
+    .sidepanel-container {
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      width: 100%;
+    }
+    
+    .sidepanel-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 12px 16px;
+      background: #f8f9fa;
+      border-bottom: 1px solid #e1e8ed;
+      flex-shrink: 0;
+    }
+    
+    .sidepanel-title {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #14171a;
+    }
+    
+    .sidepanel-logo {
+      width: 20px;
+      height: 20px;
+      background: linear-gradient(45deg, #1da1f2, #0084b4);
+      border-radius: 4px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: white;
+      font-size: 12px;
+      font-weight: bold;
+    }
+    
+    .sidepanel-controls {
+      display: flex;
+      gap: 8px;
+    }
+    
+    .control-btn {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      width: 32px;
+      height: 32px;
+      border: none;
+      background: transparent;
+      border-radius: 6px;
+      cursor: pointer;
+      color: #657786;
+      font-size: 14px;
+      transition: all 0.2s ease;
+    }
+    
+    .control-btn:hover {
+      background: #e1e8ed;
+      transform: scale(1.1);
+      color: #1da1f2;
+    }
+    
+    .sidepanel-content {
+      flex: 1;
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .sidepanel-iframe {
+      width: 100%;
+      height: 100%;
+      border: none;
+      background: #ffffff;
+    }
+    
+    .loading-container {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      text-align: center;
+      color: #657786;
+    }
+    
+    .loading-spinner {
+      width: 32px;
+      height: 32px;
+      border: 3px solid #e1e8ed;
+      border-top: 3px solid #1da1f2;
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+      margin: 0 auto 16px;
+    }
+    
+    @keyframes spin {
+      0% { transform: rotate(0deg); }
+      100% { transform: rotate(360deg); }
+    }
+    
+    .status-message {
+      padding: 16px;
+      text-align: center;
+      color: #657786;
+      font-size: 14px;
+    }
+  </style>
+</head>
+<body>
+  <div class="sidepanel-container">
+    <div class="sidepanel-header">
+      <div class="sidepanel-title">
+        <div class="sidepanel-logo">即</div>
+        <span>即刻</span>
+      </div>
+      <div class="sidepanel-controls">
+        <button class="control-btn" id="refreshBtn" title="刷新">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polyline points="23 4 23 10 17 10"></polyline>
+            <polyline points="1 20 1 14 7 14"></polyline>
+            <path d="m3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"></path>
+          </svg>
+        </button>
+        <button class="control-btn" id="homeBtn" title="回到首页">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+            <polyline points="9,22 9,12 15,12 15,22"></polyline>
+          </svg>
+        </button>
+      </div>
+    </div>
+    <div class="sidepanel-content">
+      <div class="loading-container" id="loadingContainer">
+        <div class="loading-spinner"></div>
+        <div>正在加载即刻...</div>
+      </div>
+      <iframe class="sidepanel-iframe" id="jikeIframe" src="https://web.okjike.com" 
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              sandbox="allow-same-origin allow-scripts allow-popups allow-forms allow-top-navigation allow-top-navigation-by-user-activation">
+      </iframe>
+    </div>
+  </div>
+
+  <script>
+    console.log('即刻侧边栏加载完成');
+    
+    const iframe = document.getElementById('jikeIframe');
+    const loadingContainer = document.getElementById('loadingContainer');
+    const refreshBtn = document.getElementById('refreshBtn');
+    const homeBtn = document.getElementById('homeBtn');
+    
+    // iframe加载事件
+    iframe.addEventListener('load', () => {
+      console.log('即刻页面加载完成');
+      loadingContainer.style.display = 'none';
+    });
+    
+    iframe.addEventListener('error', (e) => {
+      console.error('iframe加载失败:', e);
+      loadingContainer.innerHTML = `
+        <div class="status-message">
+          <div style="font-size: 24px; margin-bottom: 8px;">😕</div>
+          <div>加载失败，请检查网络连接</div>
+          <button onclick="location.reload()" style="margin-top: 12px; padding: 8px 16px; background: #1da1f2; color: white; border: none; border-radius: 4px; cursor: pointer;">重试</button>
+        </div>
+      `;
+    });
+    
+    // 刷新按钮事件
+    refreshBtn.addEventListener('click', () => {
+      console.log('刷新即刻页面');
+      
+      // 添加旋转动画
+      refreshBtn.style.transform = 'rotate(360deg)';
+      setTimeout(() => {
+        refreshBtn.style.transform = 'rotate(0deg)';
+      }, 500);
+      
+      // 显示加载状态
+      loadingContainer.style.display = 'block';
+      loadingContainer.innerHTML = `
+        <div class="loading-spinner"></div>
+        <div>正在刷新...</div>
+      `;
+      
+      // 刷新iframe
+      iframe.src = iframe.src;
+    });
+    
+    // 首页按钮事件
+    homeBtn.addEventListener('click', () => {
+      console.log('返回即刻首页');
+      
+      // 显示加载状态
+      loadingContainer.style.display = 'block';
+      loadingContainer.innerHTML = `
+        <div class="loading-spinner"></div>
+        <div>正在跳转到首页...</div>
+      `;
+      
+      // 跳转到首页
+      iframe.src = 'https://web.okjike.com';
+    });
+    
+    // 监听iframe导航事件
+    let lastUrl = '';
+    setInterval(() => {
+      try {
+        if (iframe.contentWindow && iframe.contentWindow.location.href !== lastUrl) {
+          lastUrl = iframe.contentWindow.location.href;
+          console.log('页面导航到:', lastUrl);
+        }
+      } catch (e) {
+        // 跨域限制，忽略错误
+      }
+    }, 1000);
+    
+    // 页面可见性变化事件
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') {
+        console.log('侧边栏变为可见');
+      } else {
+        console.log('侧边栏变为隐藏');
+      }
+    });
+    
+    console.log('侧边栏脚本初始化完成');
+  </script>
+</body>
+</html> 
