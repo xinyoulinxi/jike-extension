@@ -348,9 +348,6 @@ class UIRenderer {
     // 绑定事件
     this.bindCardEvents(contentDiv, uid);
     
-    // 异步获取用户帖子
-    this.loadUserPosts(uid, userData.name);
-    
     // 验证内容加载后的实际位置
     setTimeout(() => {
       const actualRect = this.previewCard.getBoundingClientRect();
@@ -389,60 +386,6 @@ class UIRenderer {
       });
       
       console.log('已添加滚轮事件监听到:', scrollableArea.className);
-    }
-  }
-
-  // 异步加载用户帖子
-  async loadUserPosts(uid, userName) {
-    try {
-      console.log('开始加载用户帖子:', { uid, userName });
-      
-      // 先显示加载状态
-      const postsContainer = this.previewCard.querySelector('.user-posts-container');
-      if (!postsContainer) return;
-      
-      postsContainer.innerHTML = `
-        <div class="posts-header">
-          <span class="posts-title">📝 最近动态</span>
-          <div class="posts-loading">
-            <div class="posts-loading-spinner"></div>
-            <span>加载中...</span>
-          </div>
-        </div>
-      `;
-      
-      // 获取用户帖子
-      const posts = await this.apiService.fetchUserPosts(uid, 10);
-      
-      if (posts && posts.length > 0) {
-        postsContainer.innerHTML = this.generatePostsHTML(posts);
-        this.bindPostEvents(postsContainer);
-      } else {
-        postsContainer.innerHTML = `
-          <div class="posts-header">
-            <span class="posts-title">📝 最近动态</span>
-            <span class="posts-week-tip">最近一周</span>
-          </div>
-          <div class="posts-empty">
-            <span class="empty-text">最近一周暂无动态</span>
-          </div>
-        `;
-      }
-    } catch (error) {
-      console.error('加载用户帖子失败:', error);
-      const postsContainer = this.previewCard.querySelector('.user-posts-container');
-      if (postsContainer) {
-        postsContainer.innerHTML = `
-          <div class="posts-header">
-            <span class="posts-title">📝 最近动态</span>
-            <span class="posts-week-tip">最近一周</span>
-          </div>
-          <div class="posts-error">
-            <span class="error-icon">⚠️</span>
-            <span class="error-text">加载失败</span>
-          </div>
-        `;
-      }
     }
   }
 
@@ -586,7 +529,12 @@ class UIRenderer {
         
         <!-- 用户帖子容器 -->
         <div class="user-posts-container">
-          <!-- 帖子将通过异步加载 -->
+          <div class="posts-load-section">
+            <button class="load-posts-button" data-uid="${uid}" data-username="${userData.name}">
+              <span class="load-posts-text">加载最近帖子</span>
+              <span class="load-posts-hint">查看最近一周动态</span>
+            </button>
+          </div>
         </div>
         
       ${userData.backgroundImage ? `
@@ -742,6 +690,17 @@ class UIRenderer {
         await this.handleFollowAction(followButton);
       });
     }
+    
+    // 添加加载帖子按钮事件监听
+    const loadPostsButton = contentDiv.querySelector('.load-posts-button');
+    if (loadPostsButton) {
+      loadPostsButton.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        const uid = loadPostsButton.dataset.uid;
+        const username = loadPostsButton.dataset.username;
+        await this.handleLoadPosts(loadPostsButton, uid, username);
+      });
+    }
   }
 
   // 处理关注/取消关注操作
@@ -874,6 +833,136 @@ class UIRenderer {
         content.remove();
       }
     }, 300);
+  }
+
+  // 处理加载帖子操作
+  async handleLoadPosts(button, uid, username) {
+    try {
+      // 设置加载状态
+      button.disabled = true;
+      const textElement = button.querySelector('.load-posts-text');
+      const hintElement = button.querySelector('.load-posts-hint');
+      
+      // 添加加载动画类
+      button.classList.add('loading');
+      
+      // 显示加载动画 - 在文本前添加加载器
+      textElement.innerHTML = '<div class="posts-loading-spinner" style="display:inline-block;margin-right:6px;"></div>加载中...';
+      hintElement.textContent = '正在获取最近动态';
+      
+      // 获取用户帖子
+      const posts = await this.apiService.fetchUserPosts(uid, 10);
+      
+      // 获取帖子容器
+      const postsContainer = this.previewCard.querySelector('.user-posts-container');
+      if (!postsContainer) return;
+      
+      if (posts && posts.length > 0) {
+        // 添加成功动画
+        button.classList.remove('loading');
+        button.classList.add('load-posts-success');
+        
+        // 短暂显示成功状态
+        textElement.innerHTML = '✅ 加载完成';
+        hintElement.textContent = `找到 ${posts.length} 条动态`;
+        
+        // 延迟显示帖子列表以展示成功动画
+        setTimeout(() => {
+          // 显示帖子列表并添加动画
+          postsContainer.innerHTML = this.generatePostsHTML(posts);
+          postsContainer.classList.add('posts-container-loaded');
+          this.bindPostEvents(postsContainer);
+          
+          // 显示成功提示
+          this.showToast(`✨ 加载了 ${posts.length} 条最近动态`);
+          
+          // 滚动到新内容
+          setTimeout(() => {
+            const cardRect = this.previewCard.getBoundingClientRect();
+            const viewportHeight = window.innerHeight;
+            
+            if (cardRect.bottom > viewportHeight) {
+              this.previewCard.scrollTo({
+                top: this.previewCard.scrollHeight - this.previewCard.clientHeight,
+                behavior: 'smooth'
+              });
+            }
+          }, 300);
+          
+        }, 800); // 等待成功动画完成
+        
+      } else {
+        // 显示空状态
+        button.classList.remove('loading');
+        textElement.textContent = '暂无动态';
+        hintElement.textContent = '最近一周无新内容';
+        
+        setTimeout(() => {
+          postsContainer.innerHTML = `
+            <div class="posts-header">
+              <span class="posts-title">📝 最近动态</span>
+              <span class="posts-week-tip">最近一周</span>
+            </div>
+            <div class="posts-empty">
+              <span class="empty-icon">📝</span>
+              <span class="empty-text">最近一周暂无动态</span>
+            </div>
+          `;
+          postsContainer.classList.add('posts-container-loaded');
+        }, 500);
+      }
+      
+    } catch (error) {
+      console.error('加载用户帖子失败:', error);
+      
+      // 移除加载状态
+      button.classList.remove('loading');
+      
+      // 显示错误状态
+      const postsContainer = this.previewCard.querySelector('.user-posts-container');
+      if (postsContainer) {
+        // 添加错误动画
+        button.style.animation = 'shake 0.5s ease-in-out';
+        
+        postsContainer.innerHTML = `
+          <div class="posts-header">
+            <span class="posts-title">📝 最近动态</span>
+            <span class="posts-week-tip">最近一周</span>
+          </div>
+          <div class="posts-error">
+            <span class="error-icon">⚠️</span>
+            <span class="error-text">加载失败，点击重试</span>
+            <button class="retry-load-posts" data-uid="${uid}" data-username="${username}">🔄 重试</button>
+          </div>
+        `;
+        
+        // 绑定重试按钮事件
+        const retryButton = postsContainer.querySelector('.retry-load-posts');
+        if (retryButton) {
+          retryButton.addEventListener('click', async (e) => {
+            e.stopPropagation();
+            // 重置按钮状态
+            button.classList.remove('load-posts-success');
+            button.style.animation = '';
+            const textElement = button.querySelector('.load-posts-text');
+            const hintElement = button.querySelector('.load-posts-hint');
+            textElement.textContent = '加载最近帖子';
+            hintElement.textContent = '查看最近一周动态';
+            button.disabled = false;
+            
+            // 重新加载
+            await this.handleLoadPosts(button, uid, username);
+          });
+        }
+        
+        // 清除动画
+        setTimeout(() => {
+          button.style.animation = '';
+        }, 500);
+      }
+      
+      this.showToast('❌ 加载帖子失败，请重试');
+    }
   }
 }
 

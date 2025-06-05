@@ -825,7 +825,6 @@ body.jike-sidebar-open {
 /* 用户帖子样式 */
 .user-posts-container {
   margin-top: 8px;
-  border-top: 1px solid #e1e8ed;
   padding-top: 8px;
 }
 
@@ -877,12 +876,23 @@ body.jike-sidebar-open {
 }
 
 .posts-loading-spinner {
-  width: 10px;
-  height: 10px;
-  border: 2px solid #e1e8ed;
-  border-top: 2px solid #1da1f2;
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top: 2px solid white;
   border-radius: 50%;
   animation: spin 1s linear infinite;
+  vertical-align: middle;
+}
+
+/* 按钮内的加载动画样式 */
+.load-posts-text .posts-loading-spinner {
+  width: 12px;
+  height: 12px;
+  border-width: 1px;
+  margin-right: 6px;
+  display: inline-block;
+  vertical-align: middle;
 }
 
 .posts-empty,
@@ -1049,5 +1059,315 @@ body.jike-sidebar-open {
   
   .posts-count {
     font-size: 10px;
+  }
+}
+
+/* 加载帖子按钮样式 - 重新设计 */
+.posts-load-section {
+  margin-top: 12px;
+  border-top: 1px solid #e1e8ed;
+  padding-top: 12px;
+}
+
+.load-posts-button {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  border: none;
+  border-radius: 12px;
+  padding: 16px 12px;
+  cursor: pointer;
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+  font-family: inherit;
+  position: relative;
+  overflow: hidden;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+}
+
+.load-posts-button::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  transition: left 0.5s ease;
+}
+
+.load-posts-button:hover::before {
+  left: 100%;
+}
+
+.load-posts-button:hover {
+  background: linear-gradient(135deg, #5a67d8 0%, #6b46c1 100%);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+}
+
+.load-posts-button:active {
+  transform: translateY(-1px);
+  box-shadow: 0 6px 20px rgba(102, 126, 234, 0.35);
+}
+
+.load-posts-button:disabled {
+  cursor: not-allowed;
+  transform: none !important;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.2) !important;
+}
+
+.load-posts-icon {
+  font-size: 20px;
+  transition: all 0.3s ease;
+}
+
+.load-posts-button:not(:disabled):hover .load-posts-icon {
+  transform: scale(1.1);
+}
+
+.load-posts-text {
+  font-size: 13px;
+  font-weight: 600;
+  color: white;
+  margin: 0;
+  letter-spacing: 0.5px;
+}
+
+.load-posts-hint {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.8);
+  margin: 0;
+  opacity: 0.9;
+}
+
+/* 加载动画增强 */
+@keyframes pulseGlow {
+  0%, 100% {
+    box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+  }
+  50% {
+    box-shadow: 0 4px 25px rgba(102, 126, 234, 0.6);
+  }
+}
+
+.load-posts-button:disabled {
+  animation: pulseGlow 2s ease-in-out infinite;
+}
+
+.posts-loading-spinner {
+  width: 18px;
+  height: 18px;
+  border: 2px solid rgba(255, 255, 255, 0.3);
+  border-top: 2px solid white;
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+  vertical-align: middle;
+}
+
+/* 加载完成动效 */
+@keyframes loadSuccess {
+  0% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  50% {
+    transform: scale(1.05);
+    opacity: 0.8;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.posts-container-loaded {
+  animation: loadSuccess 0.6s ease-out;
+}
+
+/* 帖子列表出现动画 */
+@keyframes slideInFromBottom {
+  0% {
+    opacity: 0;
+    transform: translateY(30px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.posts-list {
+  animation: slideInFromBottom 0.5s ease-out;
+}
+
+/* 单个帖子项目动画 */
+@keyframes fadeInUp {
+  0% {
+    opacity: 0;
+    transform: translateY(20px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.post-item {
+  animation: fadeInUp 0.4s ease-out backwards;
+}
+
+.post-item:nth-child(1) { animation-delay: 0.1s; }
+.post-item:nth-child(2) { animation-delay: 0.2s; }
+.post-item:nth-child(3) { animation-delay: 0.3s; }
+.post-item:nth-child(4) { animation-delay: 0.4s; }
+.post-item:nth-child(5) { animation-delay: 0.5s; }
+.post-item:nth-child(6) { animation-delay: 0.6s; }
+.post-item:nth-child(7) { animation-delay: 0.7s; }
+.post-item:nth-child(8) { animation-delay: 0.8s; }
+.post-item:nth-child(9) { animation-delay: 0.9s; }
+.post-item:nth-child(10) { animation-delay: 1.0s; }
+
+/* 成功提示动画 */
+@keyframes successPulse {
+  0% {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  }
+  50% {
+    background: linear-gradient(135deg, #48bb78 0%, #38a169 100%);
+  }
+  100% {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  }
+}
+
+.load-posts-success {
+  animation: successPulse 1s ease-in-out;
+}
+
+/* 重试按钮样式优化 */
+.retry-load-posts {
+  background: linear-gradient(135deg, #ed8936 0%, #dd6b20 100%);
+  color: white;
+  border: none;
+  padding: 6px 12px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  margin-top: 6px;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 8px rgba(237, 137, 54, 0.3);
+}
+
+.retry-load-posts:hover {
+  background: linear-gradient(135deg, #c05621 0%, #9c4221 100%);
+  transform: translateY(-1px);
+  box-shadow: 0 4px 12px rgba(237, 137, 54, 0.4);
+}
+
+/* 响应式调整 */
+@media (max-width: 480px) {
+  .load-posts-button {
+    padding: 14px 10px;
+    border-radius: 10px;
+  }
+  
+  .load-posts-icon {
+    font-size: 18px;
+  }
+  
+  .load-posts-text {
+    font-size: 12px;
+  }
+  
+  .load-posts-hint {
+    font-size: 10px;
+  }
+  
+  .posts-loading-spinner {
+    width: 16px;
+    height: 16px;
+  }
+}
+
+/* 错误摇晃动画 */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  10%, 30%, 50%, 70%, 90% { transform: translateX(-5px); }
+  20%, 40%, 60%, 80% { transform: translateX(5px); }
+}
+
+/* 按钮状态样式 */
+.load-posts-button.loading {
+  background: linear-gradient(135deg, #4299e1 0%, #3182ce 100%);
+  cursor: wait;
+}
+
+.load-posts-button.loading .load-posts-icon {
+  animation: none;
+}
+
+/* 光泽效果增强 */
+.load-posts-button:not(:disabled):not(.loading)::after {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(45deg, transparent 30%, rgba(255, 255, 255, 0.1) 50%, transparent 70%);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.load-posts-button:hover:not(:disabled):not(.loading)::after {
+  opacity: 1;
+}
+
+/* 帖子头部动画 */
+@keyframes headerSlideIn {
+  0% {
+    opacity: 0;
+    transform: translateY(-10px);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.posts-header {
+  animation: headerSlideIn 0.4s ease-out;
+}
+
+/* 空状态优化 */
+.posts-empty {
+  animation: fadeInUp 0.5s ease-out 0.2s backwards;
+}
+
+/* 错误状态优化 */
+.posts-error {
+  animation: fadeInUp 0.5s ease-out 0.2s backwards;
+}
+
+/* 成功状态文字渐变 */
+.load-posts-success .load-posts-text {
+  background: linear-gradient(45deg, #48bb78, #38a169, #2f855a);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  -webkit-text-fill-color: transparent;
+  background-clip: text;
+  animation: textShimmer 1s ease-in-out;
+}
+
+@keyframes textShimmer {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 100% 50%;
   }
 } 
