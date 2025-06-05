@@ -19,49 +19,118 @@
     }
     
     .container {
-      max-width: 800px;
+      max-width: 1000px;
       margin: 0 auto;
       background: white;
       border-radius: 16px;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.1);
       overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      min-height: 600px;
     }
     
     .header {
       background: linear-gradient(45deg, #1da1f2, #0084b4);
       color: white;
-      padding: 40px;
+      padding: 30px 40px;
       text-align: center;
     }
     
     .logo {
-      width: 80px;
-      height: 80px;
+      width: 60px;
+      height: 60px;
       background: rgba(255, 255, 255, 0.2);
-      border-radius: 20px;
+      border-radius: 16px;
       display: flex;
       align-items: center;
       justify-content: center;
-      margin: 0 auto 20px;
-      font-size: 32px;
+      margin: 0 auto 16px;
+      font-size: 24px;
       font-weight: bold;
       backdrop-filter: blur(10px);
     }
     
     .title {
-      font-size: 36px;
+      font-size: 28px;
       font-weight: 700;
-      margin-bottom: 12px;
+      margin-bottom: 8px;
     }
     
     .subtitle {
-      font-size: 18px;
+      font-size: 16px;
       opacity: 0.9;
       font-weight: 300;
     }
     
+    .main-content {
+      flex: 1;
+      display: flex;
+    }
+    
+    .sidebar {
+      width: 240px;
+      background: #f8f9fa;
+      border-right: 1px solid #e1e8ed;
+      padding: 20px 0;
+    }
+    
+    .tab {
+      display: block;
+      width: 100%;
+      padding: 16px 24px;
+      text-decoration: none;
+      color: #657786;
+      font-weight: 500;
+      border: none;
+      background: none;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      text-align: left;
+      font-size: 15px;
+      position: relative;
+    }
+    
+    .tab:hover {
+      background: rgba(29, 161, 242, 0.1);
+      color: #1da1f2;
+    }
+    
+    .tab.active {
+      background: rgba(29, 161, 242, 0.1);
+      color: #1da1f2;
+      font-weight: 600;
+    }
+    
+    .tab.active::after {
+      content: '';
+      position: absolute;
+      right: 0;
+      top: 0;
+      bottom: 0;
+      width: 3px;
+      background: #1da1f2;
+    }
+    
+    .tab-icon {
+      display: inline-block;
+      width: 20px;
+      margin-right: 12px;
+      text-align: center;
+    }
+    
     .content {
+      flex: 1;
       padding: 40px;
+      overflow-y: auto;
+    }
+    
+    .tab-content {
+      display: none;
+    }
+    
+    .tab-content.active {
+      display: block;
     }
     
     .section {
@@ -90,6 +159,124 @@
       font-size: 16px;
     }
     
+    /* 通用设置样式 */
+    .setting-item {
+      background: #f8f9fa;
+      border-radius: 12px;
+      padding: 24px;
+      margin-bottom: 20px;
+      border-left: 4px solid #1da1f2;
+    }
+    
+    .setting-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      margin-bottom: 12px;
+    }
+    
+    .setting-info {
+      flex: 1;
+    }
+    
+    .setting-title {
+      font-size: 18px;
+      font-weight: 600;
+      color: #14171a;
+      margin-bottom: 6px;
+    }
+    
+    .setting-description {
+      color: #657786;
+      line-height: 1.5;
+      font-size: 14px;
+    }
+    
+    .setting-control {
+      margin-left: 20px;
+    }
+    
+    /* 开关按钮样式 */
+    .switch {
+      position: relative;
+      display: inline-block;
+      width: 50px;
+      height: 28px;
+    }
+    
+    .switch input {
+      opacity: 0;
+      width: 0;
+      height: 0;
+    }
+    
+    .slider {
+      position: absolute;
+      cursor: pointer;
+      top: 0;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      background-color: #ccc;
+      transition: .4s;
+      border-radius: 28px;
+    }
+    
+    .slider:before {
+      position: absolute;
+      content: "";
+      height: 20px;
+      width: 20px;
+      left: 4px;
+      bottom: 4px;
+      background-color: white;
+      transition: .4s;
+      border-radius: 50%;
+    }
+    
+    input:checked + .slider {
+      background-color: #1da1f2;
+    }
+    
+    input:checked + .slider:before {
+      transform: translateX(22px);
+    }
+    
+    /* 数字输入框样式 */
+    .number-input {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    
+    .number-input input {
+      width: 80px;
+      padding: 8px 12px;
+      border: 2px solid #e1e8ed;
+      border-radius: 8px;
+      font-size: 14px;
+      text-align: center;
+      background: white;
+      transition: border-color 0.2s ease;
+    }
+    
+    .number-input input:focus {
+      outline: none;
+      border-color: #1da1f2;
+    }
+    
+    .number-input .unit {
+      color: #657786;
+      font-size: 14px;
+    }
+    
+    .number-input .range {
+      color: #657786;
+      font-size: 12px;
+      margin-left: 8px;
+    }
+    
+    /* 关于页面样式 */
     .feature-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
@@ -207,7 +394,7 @@
     
     .footer {
       background: #f8f9fa;
-      padding: 30px 40px;
+      padding: 20px 40px;
       text-align: center;
       border-top: 1px solid #e1e8ed;
     }
@@ -215,7 +402,7 @@
     .version-info {
       color: #657786;
       font-size: 14px;
-      margin-bottom: 16px;
+      margin-bottom: 12px;
     }
     
     .links {
@@ -229,14 +416,39 @@
       color: #1da1f2;
       text-decoration: none;
       font-weight: 500;
-      padding: 8px 16px;
+      padding: 6px 12px;
       border-radius: 6px;
       transition: all 0.2s ease;
+      font-size: 14px;
     }
     
     .link:hover {
       background: rgba(29, 161, 242, 0.1);
       transform: translateY(-1px);
+    }
+    
+    /* 响应式设计 */
+    @media (max-width: 768px) {
+      .main-content {
+        flex-direction: column;
+      }
+      
+      .sidebar {
+        width: 100%;
+        display: flex;
+        overflow-x: auto;
+        padding: 10px;
+      }
+      
+      .tab {
+        white-space: nowrap;
+        min-width: 120px;
+        text-align: center;
+      }
+      
+      .content {
+        padding: 20px;
+      }
     }
   </style>
 </head>
@@ -248,150 +460,209 @@
       <div class="subtitle">即刻增强插件 - 让即刻体验更美好</div>
     </div>
     
-    <div class="content">
-      <!-- 功能介绍 -->
-      <div class="section">
-        <div class="section-title">
-          <div class="section-icon">🚀</div>
-          核心功能
-        </div>
-        <div class="feature-grid">
-          <div class="feature-card">
-            <div class="feature-header">
-              <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="3"></circle>
-                <path d="M12 1v6m0 6v6m11-7h-6m-6 0H1"></path>
-              </svg>
-              <div class="feature-title">用户预览卡片</div>
-            </div>
-            <div class="feature-description">
-              悬停头像显示详细的用户信息卡片，包括基本信息、认证状态、兴趣爱好、统计数据等，支持点击头像跳转用户主页和直接关注用户。
-            </div>
-          </div>
-          
-          <div class="feature-card">
-            <div class="feature-header">
-              <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
-                <polyline points="14,2 14,8 20,8"></polyline>
-                <line x1="16" y1="13" x2="8" y2="13"></line>
-                <line x1="16" y1="17" x2="8" y2="17"></line>
-                <polyline points="10,9 9,9 8,9"></polyline>
-              </svg>
-              <div class="feature-title">按需加载帖子 ⭐</div>
-            </div>
-            <div class="feature-description">
-              点击精美的渐变紫色按钮，查看用户最近一周动态。支持流畅的加载动画、帖子逐项淡入展示、智能滚动定位等功能。
-            </div>
-          </div>
-          
-          <div class="feature-card">
-            <div class="feature-header">
-              <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
-                <line x1="9" y1="9" x2="15" y2="15"></line>
-                <line x1="15" y1="9" x2="9" y2="15"></line>
-              </svg>
-              <div class="feature-title">侧边栏快速访问</div>
-            </div>
-            <div class="feature-description">
-              使用Chrome官方Side Panel API，在浏览器侧边栏中快速访问即刻，支持跨页面状态保持，真正的浏览器级别集成。
-            </div>
-          </div>
-          
-          <div class="feature-card">
-            <div class="feature-header">
-              <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <circle cx="12" cy="12" r="10"></circle>
-                <polyline points="10,8 14,12 10,16"></polyline>
-              </svg>
-              <div class="feature-title">滚动优化体验</div>
-            </div>
-            <div class="feature-description">
-              解决双滚动条闪烁问题，支持鼠标滚轮在预览卡片内平滑滚动，按需显示滚动条，提供更好的用户体验。
-            </div>
-          </div>
-          
-          <div class="feature-card">
-            <div class="feature-header">
-              <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="22,12 18,12 15,21 9,3 6,12 2,12"></polyline>
-              </svg>
-              <div class="feature-title">智能缓存系统</div>
-            </div>
-            <div class="feature-description">
-              用户数据智能缓存5分钟，减少重复请求，提升响应速度。支持多种头像链接格式识别，兼容性强。
-            </div>
-          </div>
-          
-          <div class="feature-card">
-            <div class="feature-header">
-              <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
-              </svg>
-              <div class="feature-title">精美动画效果</div>
-            </div>
-            <div class="feature-description">
-              渐变按钮、光泽扫过效果、脉冲发光、逐项淡入等精心设计的动画，提供流畅自然的交互体验。
-            </div>
-          </div>
-        </div>
+    <div class="main-content">
+      <div class="sidebar">
+        <button class="tab active" data-tab="general">
+          <span class="tab-icon">⚙️</span>通用
+        </button>
+        <button class="tab" data-tab="about">
+          <span class="tab-icon">ℹ️</span>关于
+        </button>
       </div>
       
-      <!-- 使用统计 -->
-      <div class="section">
-        <div class="section-title">
-          <div class="section-icon">📊</div>
-          功能统计
+      <div class="content">
+        <!-- 通用设置 -->
+        <div id="general-tab" class="tab-content active">
+          <div class="section">
+            <div class="section-title">
+              <div class="section-icon">⚙️</div>
+              通用设置
+            </div>
+            
+            <div class="setting-item">
+              <div class="setting-header">
+                <div class="setting-info">
+                  <div class="setting-title">预览帖子数量</div>
+                  <div class="setting-description">
+                    设置用户预览卡片中加载帖子的数量，仅显示最近一周的内容。数量越多加载时间越长。
+                  </div>
+                </div>
+                <div class="setting-control">
+                  <div class="number-input">
+                    <input type="number" id="postCount" min="5" max="20" value="10">
+                    <span class="unit">条</span>
+                    <span class="range">(5-20)</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+            
+            <div class="setting-item">
+              <div class="setting-header">
+                <div class="setting-info">
+                  <div class="setting-title">左键直接打开侧边栏</div>
+                  <div class="setting-description">
+                    开启后，左键点击浏览器工具栏中的插件图标将直接打开侧边栏，而不是显示弹窗菜单。可提高访问效率。
+                  </div>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input type="checkbox" id="directSidePanel">
+                    <span class="slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          </div>
         </div>
-        <div class="stats-grid">
-          <div class="stat-card">
-            <div class="stat-number">6</div>
-            <div class="stat-label">核心功能</div>
+        
+        <!-- 关于页面 -->
+        <div id="about-tab" class="tab-content">
+          <!-- 功能介绍 -->
+          <div class="section">
+            <div class="section-title">
+              <div class="section-icon">🚀</div>
+              核心功能
+            </div>
+            <div class="feature-grid">
+              <div class="feature-card">
+                <div class="feature-header">
+                  <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="3"></circle>
+                    <path d="M12 1v6m0 6v6m11-7h-6m-6 0H1"></path>
+                  </svg>
+                  <div class="feature-title">用户预览卡片</div>
+                </div>
+                <div class="feature-description">
+                  悬停头像显示详细的用户信息卡片，包括基本信息、认证状态、兴趣爱好、统计数据等，支持点击头像跳转用户主页和直接关注用户。
+                </div>
+              </div>
+              
+              <div class="feature-card">
+                <div class="feature-header">
+                  <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"></path>
+                    <polyline points="14,2 14,8 20,8"></polyline>
+                    <line x1="16" y1="13" x2="8" y2="13"></line>
+                    <line x1="16" y1="17" x2="8" y2="17"></line>
+                    <polyline points="10,9 9,9 8,9"></polyline>
+                  </svg>
+                  <div class="feature-title">按需加载帖子 ⭐</div>
+                </div>
+                <div class="feature-description">
+                  点击精美的渐变紫色按钮，查看用户最近一周动态。支持流畅的加载动画、帖子逐项淡入展示、智能滚动定位等功能。
+                </div>
+              </div>
+              
+              <div class="feature-card">
+                <div class="feature-header">
+                  <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"></rect>
+                    <line x1="9" y1="9" x2="15" y2="15"></line>
+                    <line x1="15" y1="9" x2="9" y2="15"></line>
+                  </svg>
+                  <div class="feature-title">侧边栏快速访问</div>
+                </div>
+                <div class="feature-description">
+                  使用Chrome官方Side Panel API，在浏览器侧边栏中快速访问即刻，支持跨页面状态保持，真正的浏览器级别集成。
+                </div>
+              </div>
+              
+              <div class="feature-card">
+                <div class="feature-header">
+                  <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <circle cx="12" cy="12" r="10"></circle>
+                    <polyline points="10,8 14,12 10,16"></polyline>
+                  </svg>
+                  <div class="feature-title">滚动优化体验</div>
+                </div>
+                <div class="feature-description">
+                  解决双滚动条闪烁问题，支持鼠标滚轮在预览卡片内平滑滚动，按需显示滚动条，提供更好的用户体验。
+                </div>
+              </div>
+              
+              <div class="feature-card">
+                <div class="feature-header">
+                  <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polyline points="22,12 18,12 15,21 9,3 6,12 2,12"></polyline>
+                  </svg>
+                  <div class="feature-title">智能缓存系统</div>
+                </div>
+                <div class="feature-description">
+                  用户数据智能缓存5分钟，减少重复请求，提升响应速度。支持多种头像链接格式识别，兼容性强。
+                </div>
+              </div>
+              
+              <div class="feature-card">
+                <div class="feature-header">
+                  <svg class="feature-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M12 2l3.09 6.26L22 9.27l-5 4.87 1.18 6.88L12 17.77l-6.18 3.25L7 14.14 2 9.27l6.91-1.01L12 2z"></path>
+                  </svg>
+                  <div class="feature-title">精美动画效果</div>
+                </div>
+                <div class="feature-description">
+                  渐变按钮、光泽扫过效果、脉冲发光、逐项淡入等精心设计的动画，提供流畅自然的交互体验。
+                </div>
+              </div>
+            </div>
           </div>
-          <div class="stat-card">
-            <div class="stat-number">15+</div>
-            <div class="stat-label">用户信息字段</div>
+          
+          <!-- 使用统计 -->
+          <div class="section">
+            <div class="section-title">
+              <div class="section-icon">📊</div>
+              功能统计
+            </div>
+            <div class="stats-grid">
+              <div class="stat-card">
+                <div class="stat-number">6</div>
+                <div class="stat-label">核心功能</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-number">15+</div>
+                <div class="stat-label">用户信息字段</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-number">7天</div>
+                <div class="stat-label">帖子时间范围</div>
+              </div>
+              <div class="stat-card">
+                <div class="stat-number">10+</div>
+                <div class="stat-label">动画效果</div>
+              </div>
+            </div>
           </div>
-          <div class="stat-card">
-            <div class="stat-number">7天</div>
-            <div class="stat-label">帖子时间范围</div>
-          </div>
-          <div class="stat-card">
-            <div class="stat-number">10+</div>
-            <div class="stat-label">动画效果</div>
+          
+          <!-- 使用指南 -->
+          <div class="section">
+            <div class="section-title">
+              <div class="section-icon">📖</div>
+              使用指南
+            </div>
+            <ol class="usage-steps">
+              <li class="usage-step">
+                <div class="step-title">安装插件</div>
+                <div class="step-description">在Chrome扩展商店安装jike plus插件，或通过开发者模式加载</div>
+              </li>
+              <li class="usage-step">
+                <div class="step-title">打开侧边栏</div>
+                <div class="step-description">点击浏览器工具栏中的jike plus图标，或使用右键菜单打开侧边栏</div>
+              </li>
+              <li class="usage-step">
+                <div class="step-title">体验用户预览</div>
+                <div class="step-description">在即刻网页版中，将鼠标悬停在用户头像上，即可看到详细的用户预览卡片</div>
+              </li>
+              <li class="usage-step">
+                <div class="step-title">加载用户帖子</div>
+                <div class="step-description">在预览卡片底部点击"加载最近帖子"按钮，查看用户最近一周的动态内容，享受精美的动画效果</div>
+              </li>
+              <li class="usage-step">
+                <div class="step-title">快速操作</div>
+                <div class="step-description">点击预览卡片中的用户头像跳转到用户主页，或点击关注按钮直接关注用户</div>
+              </li>
+            </ol>
           </div>
         </div>
-      </div>
-      
-      <!-- 使用指南 -->
-      <div class="section">
-        <div class="section-title">
-          <div class="section-icon">📖</div>
-          使用指南
-        </div>
-        <ol class="usage-steps">
-          <li class="usage-step">
-            <div class="step-title">安装插件</div>
-            <div class="step-description">在Chrome扩展商店安装jike plus插件，或通过开发者模式加载</div>
-          </li>
-          <li class="usage-step">
-            <div class="step-title">打开侧边栏</div>
-            <div class="step-description">点击浏览器工具栏中的jike plus图标，或使用右键菜单打开侧边栏</div>
-          </li>
-          <li class="usage-step">
-            <div class="step-title">体验用户预览</div>
-            <div class="step-description">在即刻网页版中，将鼠标悬停在用户头像上，即可看到详细的用户预览卡片</div>
-          </li>
-          <li class="usage-step">
-            <div class="step-title">加载用户帖子</div>
-            <div class="step-description">在预览卡片底部点击"加载最近帖子"按钮，查看用户最近一周的动态内容，享受精美的动画效果</div>
-          </li>
-          <li class="usage-step">
-            <div class="step-title">快速操作</div>
-            <div class="step-description">点击预览卡片中的用户头像跳转到用户主页，或点击关注按钮直接关注用户</div>
-          </li>
-        </ol>
       </div>
     </div>
     
@@ -407,23 +678,6 @@
     </div>
   </div>
   
-  <script>
-    console.log('jike plus 设置页面加载完成');
-    
-    // 页面加载动画
-    document.addEventListener('DOMContentLoaded', function() {
-      const cards = document.querySelectorAll('.feature-card, .stat-card, .usage-step');
-      cards.forEach((card, index) => {
-        card.style.opacity = '0';
-        card.style.transform = 'translateY(20px)';
-        
-        setTimeout(() => {
-          card.style.transition = 'all 0.6s ease';
-          card.style.opacity = '1';
-          card.style.transform = 'translateY(0)';
-        }, index * 100);
-      });
-    });
-  </script>
+  <script src="../js/options.js"></script>
 </body>
 </html> 

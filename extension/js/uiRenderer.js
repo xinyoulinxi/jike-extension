@@ -578,6 +578,34 @@ class UIRenderer {
     `;
   }
 
+  // 截断文本内容
+  truncateText(text, maxLength = 300) {
+    if (!text || text.length <= maxLength) {
+      return text;
+    }
+    
+    // 截断文本并添加省略号
+    const truncated = text.substring(0, maxLength);
+    
+    // 尝试在最后一个完整的句子或词汇处截断
+    const lastPunctuation = Math.max(
+      truncated.lastIndexOf('。'),
+      truncated.lastIndexOf('！'),
+      truncated.lastIndexOf('？'),
+      truncated.lastIndexOf('，'),
+      truncated.lastIndexOf('；'),
+      truncated.lastIndexOf('：')
+    );
+    
+    if (lastPunctuation > maxLength * 0.8) {
+      // 如果标点符号位置合理，在标点符号处截断
+      return truncated.substring(0, lastPunctuation + 1) + '...';
+    } else {
+      // 否则直接截断并添加省略号
+      return truncated + '...';
+    }
+  }
+
   // 生成用户帖子HTML
   generatePostsHTML(posts) {
     return `
@@ -597,7 +625,7 @@ class UIRenderer {
             ` : ''}
             
             ${post.content ? `
-              <div class="post-content">${post.content}</div>
+              <div class="post-content">${this.truncateText(post.content)}</div>
             ` : ''}
             
             ${post.pictures && post.pictures.length > 0 ? `
@@ -850,8 +878,17 @@ class UIRenderer {
       textElement.innerHTML = '<div class="posts-loading-spinner" style="display:inline-block;margin-right:6px;"></div>加载中...';
       hintElement.textContent = '正在获取最近动态';
       
+      // 获取设置中的帖子数量
+      const settings = await new Promise((resolve) => {
+        chrome.storage.sync.get({
+          postCount: 10
+        }, resolve);
+      });
+      
+      console.log('使用设置中的帖子数量:', settings.postCount);
+      
       // 获取用户帖子
-      const posts = await this.apiService.fetchUserPosts(uid, 10);
+      const posts = await this.apiService.fetchUserPosts(uid, settings.postCount);
       
       // 获取帖子容器
       const postsContainer = this.previewCard.querySelector('.user-posts-container');

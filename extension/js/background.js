@@ -3,12 +3,40 @@
 
 console.log('jike plus Background script loaded - 使用官方Side Panel API');
 
+// 诊断API支持情况
+function diagnoseSidePanelAPI() {
+  console.log('=== Side Panel API 诊断 ===');
+  console.log('chrome.sidePanel 可用:', !!chrome.sidePanel);
+  console.log('setPanelBehavior 方法:', !!chrome.sidePanel?.setPanelBehavior);
+  console.log('getPanelBehavior 方法:', !!chrome.sidePanel?.getPanelBehavior);
+  console.log('setOptions 方法:', !!chrome.sidePanel?.setOptions);
+  console.log('open 方法:', !!chrome.sidePanel?.open);
+  
+  // 检查Chrome版本
+  const userAgent = navigator.userAgent;
+  const chromeVersionMatch = userAgent.match(/Chrome\/(\d+)/);
+  if (chromeVersionMatch) {
+    const chromeVersion = parseInt(chromeVersionMatch[1]);
+    console.log('Chrome 版本:', chromeVersion);
+    console.log('支持 Side Panel API:', chromeVersion >= 114);
+    console.log('支持 setPanelBehavior:', chromeVersion >= 116);
+  }
+  
+  console.log('=== 诊断完成 ===');
+}
+
+// 运行诊断
+diagnoseSidePanelAPI();
+
+// Service Worker启动时初始化设置
+initializeSettings();
+
 // 插件安装时的初始化
 chrome.runtime.onInstalled.addListener(() => {
   console.log('jike plus 插件已安装，初始化Side Panel');
   
-  // 不设置自动打开行为，让用户通过popup手动控制
-  // chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
+  // 初始化设置
+  initializeSettings();
   
   // 创建右键上下文菜单
   chrome.contextMenus.create({
@@ -26,6 +54,82 @@ chrome.runtime.onInstalled.addListener(() => {
   console.log('右键上下文菜单已创建');
 });
 
+// 初始化设置
+function initializeSettings() {
+  console.log('开始初始化设置...');
+  chrome.storage.sync.get({
+    directSidePanel: false
+  }, function(items) {
+    console.log('读取到的设置:', items);
+    updateActionBehavior(items.directSidePanel);
+  });
+}
+
+// 更新图标点击行为
+function updateActionBehavior(directSidePanel) {
+  console.log('更新图标点击行为:', directSidePanel);
+  
+  try {
+    if (directSidePanel) {
+      console.log('启用左键直接打开侧边栏');
+      
+      // 第一步：移除popup以允许直接点击
+      chrome.action.setPopup({ popup: '' });
+      console.log('popup已禁用');
+      
+      // 第二步：设置side panel行为
+      chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true });
+      console.log('setPanelBehavior设置为true完成');
+      
+    } else {
+      console.log('禁用左键直接打开侧边栏，使用popup');
+      
+      // 第一步：恢复popup
+      chrome.action.setPopup({ popup: 'html/popup.html' });
+      console.log('popup已恢复');
+      
+      // 第二步：禁用side panel直接点击
+      chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: false });
+      console.log('setPanelBehavior设置为false完成');
+    }
+    
+    // 强制刷新所有标签页的侧边栏设置
+    chrome.tabs.query({}, (tabs) => {
+      tabs.forEach(tab => {
+        try {
+          chrome.sidePanel.setOptions({
+            tabId: tab.id,
+            enabled: true
+          });
+        } catch (error) {
+          // 忽略错误，可能是某些特殊页面
+        }
+      });
+    });
+    
+  } catch (error) {
+    console.error('设置图标点击行为失败:', error);
+  }
+}
+
+// 监听设置变化
+chrome.storage.onChanged.addListener((changes, namespace) => {
+  console.log('Storage变化监听:', { changes, namespace });
+  
+  if (namespace === 'sync' && changes.directSidePanel) {
+    console.log('直接打开侧边栏设置已变更:', {
+      oldValue: changes.directSidePanel.oldValue,
+      newValue: changes.directSidePanel.newValue
+    });
+    updateActionBehavior(changes.directSidePanel.newValue);
+  }
+  
+  // 调试：打印所有变化
+  for (let [key, {oldValue, newValue}] of Object.entries(changes)) {
+    console.log(`设置变化 - ${key}: ${oldValue} -> ${newValue}`);
+  }
+});
+
 // 检查是否是即刻网站
 function isJikeWebsite(url) {
   try {
@@ -35,6 +139,31 @@ function isJikeWebsite(url) {
     return false;
   }
 }
+
+// 监听扩展图标点击事件（当popup被禁用时）
+chrome.action.onClicked.addListener(async (tab) => {
+  console.log('扩展图标被点击，当前标签页:', tab);
+  
+  // 检查当前设置
+  chrome.storage.sync.get(['directSidePanel'], async function(items) {
+    if (items.directSidePanel) {
+      console.log('直接打开侧边栏模式，尝试打开侧边栏');
+      try {
+        if (!chrome.sidePanel) {
+          console.error('chrome.sidePanel API 不可用');
+          return;
+        }
+        
+        await chrome.sidePanel.open({ windowId: tab.windowId });
+        console.log('侧边栏已通过直接点击打开');
+      } catch (error) {
+        console.error('通过直接点击打开侧边栏失败:', error);
+      }
+    } else {
+      console.log('popup模式，但popup被禁用了，这不应该发生');
+    }
+  });
+});
 
 // 处理右键上下文菜单点击
 chrome.contextMenus.onClicked.addListener(async (info, tab) => {
@@ -164,4 +293,4 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
   }
 });
 
-console.log('Background script 初始化完成 - 点击图标显示popup，通过popup控制sidepanel'); 
+console.log('Background script 初始化完成 - 支持设置控制的图标点击行为'); 
