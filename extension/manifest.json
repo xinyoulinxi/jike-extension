@@ -1,18 +1,16 @@
 {
   "manifest_version": 3,
-  "name": "即刻用户预览",
+  "name": "jike plus",
   "version": "1.0.0",
-  "description": "在即刻网站上悬停用户头像时显示用户预览卡片，支持关注操作和侧边栏功能",
+  "description": "即刻增强插件，提供用户预览卡片和侧边栏快速访问功能",
   "permissions": [
     "storage",
-    "activeTab",
-    "scripting",
-    "sidePanel"
+    "sidePanel",
+    "tabs"
   ],
   "host_permissions": [
     "https://web.okjike.com/*",
-    "https://api.ruguoapp.com/*",
-    "*://*/*"
+    "https://api.ruguoapp.com/*"
   ],
   "content_scripts": [
     {
@@ -34,7 +32,7 @@
   },
   "action": {
     "default_popup": "html/popup.html",
-    "default_title": "即刻用户预览",
+    "default_title": "jike plus",
     "default_icon": {
       "16": "assets/icon-16.png",
       "48": "assets/icon-48.png",

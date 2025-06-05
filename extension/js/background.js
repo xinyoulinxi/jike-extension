@@ -7,100 +7,98 @@ console.log('jike plus Background script loaded - 使用官方Side Panel API');
 chrome.runtime.onInstalled.addListener(() => {
   console.log('jike plus 插件已安装，初始化Side Panel');
   
-  // 设置点击插件图标时打开侧边栏
-  chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
-    .then(() => {
-      console.log('侧边栏行为设置成功');
-    })
-    .catch((error) => {
-      console.error('设置侧边栏行为失败:', error);
-    });
+  // 不设置自动打开行为，让用户通过popup手动控制
+  // chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true })
 });
 
-// 处理插件图标点击事件（作为备用方案）
-chrome.action.onClicked.addListener(async (tab) => {
-  console.log('插件图标被点击，标签页ID:', tab.id, '当前URL:', tab.url);
-  
+// 检查是否是即刻网站
+function isJikeWebsite(url) {
   try {
-    // 使用官方API打开侧边栏
-    await chrome.sidePanel.open({ windowId: tab.windowId });
-    console.log('侧边栏已打开');
+    const urlObj = new URL(url);
+    return urlObj.hostname === 'web.okjike.com';
   } catch (error) {
-    console.error('打开侧边栏失败:', error);
-    
-    // 如果失败，尝试创建新标签页
-    try {
-      await chrome.tabs.create({
-        url: 'https://web.okjike.com'
-      });
-      console.log('已在新标签页打开即刻');
-    } catch (createError) {
-      console.error('创建新标签页也失败:', createError);
-    }
+    return false;
   }
-});
+}
+
+// 处理插件图标点击事件 - 现在显示popup而不是直接打开sidepanel
+// chrome.action.onClicked 在有default_popup时不会触发，所以这里注释掉
+// chrome.action.onClicked.addListener(async (tab) => {
+//   // 这个事件在有popup时不会触发
+// });
 
 // 监听来自popup的消息
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
-  console.log('收到消息:', request);
+  console.log('Background收到消息:', request, '来自:', sender);
   
-  if (request.action === 'toggleSidebar') {
+  if (request.action === 'toggleSidebar' || request.action === 'openSidePanel') {
+    console.log('处理打开侧边栏请求');
+    
     chrome.tabs.query({active: true, currentWindow: true}, async (tabs) => {
+      console.log('查询到活跃标签页:', tabs);
+      
       if (tabs[0]) {
-        console.log('从popup打开侧边栏，标签页ID:', tabs[0].id);
+        console.log('从popup打开侧边栏，标签页ID:', tabs[0].id, '窗口ID:', tabs[0].windowId);
+        
         try {
+          // 检查sidePanel API是否可用
+          if (!chrome.sidePanel) {
+            console.error('chrome.sidePanel API 不可用');
+            sendResponse({ success: false, error: 'sidePanel API 不可用' });
+            return;
+          }
+          
+          console.log('调用chrome.sidePanel.open');
           await chrome.sidePanel.open({ windowId: tabs[0].windowId });
           console.log('侧边栏已从popup打开');
+          sendResponse({ success: true });
         } catch (error) {
           console.error('从popup打开侧边栏失败:', error);
+          sendResponse({ success: false, error: error.message });
         }
+      } else {
+        console.error('未找到活跃标签页');
+        sendResponse({ success: false, error: '未找到活跃标签页' });
       }
     });
+    return true; // 保持消息通道开放
   } else if (request.action === 'getSidePanelStatus') {
+    console.log('获取侧边栏状态请求');
     // 获取侧边栏状态
     chrome.sidePanel.getOptions({})
       .then((options) => {
+        console.log('侧边栏选项:', options);
         sendResponse({ success: true, options });
       })
       .catch((error) => {
+        console.error('获取侧边栏选项失败:', error);
         sendResponse({ success: false, error: error.message });
       });
     return true; // 保持消息通道开放
-  } else if (request.action === 'openSidePanel') {
-    // 程序化打开侧边栏
-    chrome.tabs.query({active: true, currentWindow: true}, async (tabs) => {
-      if (tabs[0]) {
-        try {
-          await chrome.sidePanel.open({ windowId: tabs[0].windowId });
-          sendResponse({ success: true });
-        } catch (error) {
-          sendResponse({ success: false, error: error.message });
-        }
-      }
-    });
-    return true;
   }
   
+  console.log('未处理的消息:', request);
   sendResponse({success: true});
 });
 
-// 监听标签页更新事件（可选：根据页面内容动态启用/禁用侧边栏）
+// 监听标签页更新事件，侧边栏在所有域名下都启用
 chrome.tabs.onUpdated.addListener(async (tabId, changeInfo, tab) => {
   if (changeInfo.status === 'complete' && tab.url) {
-    const url = new URL(tab.url);
-    
-    // 可以根据需要在特定网站启用侧边栏
-    if (url.hostname === 'web.okjike.com') {
-      console.log('检测到即刻网站，侧边栏已启用');
-      // 在即刻网站上，侧边栏始终可用
-      try {
-        await chrome.sidePanel.setOptions({
-          tabId,
-          enabled: true
-        });
-      } catch (error) {
-        console.log('设置侧边栏选项失败:', error);
+    console.log('页面加载完成:', tab.url);
+    try {
+      // 侧边栏在所有域名下都启用
+      await chrome.sidePanel.setOptions({
+        tabId,
+        enabled: true
+      });
+      
+      if (isJikeWebsite(tab.url)) {
+        console.log('检测到即刻网站，用户预览功能可用');
+      } else {
+        console.log('非即刻网站，仅侧边栏功能可用');
       }
+    } catch (error) {
+      console.log('设置侧边栏选项失败:', error);
     }
   }
 });
@@ -111,9 +109,13 @@ chrome.tabs.onActivated.addListener(async (activeInfo) => {
     const tab = await chrome.tabs.get(activeInfo.tabId);
     console.log('切换到标签页:', activeInfo.tabId, '页面:', tab.url);
     
-    // 侧边栏会自动保持状态，无需手动同步
+    // 侧边栏在所有标签页都启用
+    await chrome.sidePanel.setOptions({
+      tabId: activeInfo.tabId,
+      enabled: true
+    });
   } catch (error) {
-    console.log('获取标签页信息失败:', error);
+    console.log('处理标签页激活事件失败:', error);
   }
 });
 
@@ -125,4 +127,4 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
   }
 });
 
-console.log('Background script 初始化完成 - Side Panel API 已配置'); 
+console.log('Background script 初始化完成 - 点击图标显示popup，通过popup控制sidepanel'); 

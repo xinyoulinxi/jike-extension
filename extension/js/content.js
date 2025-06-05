@@ -1,5 +1,5 @@
 /**
- * 即刻用户预览 Chrome 插件 - 主入口文件
+ * jike plus Chrome 插件 - 主入口文件
  * 整合所有功能模块
  */
 
@@ -95,7 +95,7 @@ initUserPreviewFeature();
 
 // 页面加载完成后的增强功能
 window.addEventListener('DOMContentLoaded', () => {
-  console.log('即刻用户预览插件已加载');
+  console.log('jike plus插件已加载');
   
   setTimeout(() => {
     // 添加键盘快捷键支持

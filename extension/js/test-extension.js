@@ -1,7 +1,7 @@
 // Chrome 插件完整性测试脚本
 // 在浏览器控制台中运行此脚本来测试插件功能
 
-console.log('🚀 开始测试即刻用户预览插件...');
+console.log('🚀 开始测试jike plus插件...');
 
 // 测试1: 检查插件是否正确加载
 function testPluginLoaded() {
@@ -80,7 +80,7 @@ function testCreateSidebar() {
 
 // 运行所有测试
 function runAllTests() {
-  console.log('=== 即刻用户预览插件测试报告 ===');
+  console.log('=== jike plus插件测试报告 ===');
   
   const results = {
     pluginLoaded: testPluginLoaded(),

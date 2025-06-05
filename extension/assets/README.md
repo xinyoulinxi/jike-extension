@@ -1,4 +1,4 @@
-# 即刻用户预览 Chrome 插件
+# jike plus Chrome 插件
 
 ## 功能特性
 

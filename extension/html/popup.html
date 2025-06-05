@@ -48,6 +48,29 @@
       margin-bottom: 16px;
     }
     
+    .status {
+      background: #f7f9fa;
+      border: 1px solid #e1e8ed;
+      border-radius: 6px;
+      padding: 8px 12px;
+      margin-bottom: 16px;
+    }
+    
+    .status.active {
+      background: #e8f5e8;
+      border-color: #4caf50;
+    }
+    
+    .status-text {
+      font-size: 13px;
+      color: #657786;
+      margin: 0;
+    }
+    
+    .status.active .status-text {
+      color: #2e7d32;
+    }
+    
     .button {
       width: 100%;
       padding: 12px 16px;
@@ -103,8 +126,16 @@
     即刻增强插件，提供用户预览卡片和侧边栏快速访问功能
   </div>
   
+  <div class="status">
+    <div class="status-text">检查中...</div>
+  </div>
+  
   <button class="button" id="openSidebarBtn">
     打开侧边栏
+  </button>
+  
+  <button class="button" id="open-jike" style="background: #657786; margin-bottom: 16px;">
+    新标签页打开即刻
   </button>
   
   <div class="features">
@@ -131,6 +162,6 @@
     </div>
   </div>
 
-  <script src="popup.js"></script>
+  <script src="../js/popup.js"></script>
 </body>
 </html> 

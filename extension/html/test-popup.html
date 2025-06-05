@@ -1,0 +1,151 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Popup功能测试</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      padding: 20px;
+      background: #f5f5f5;
+    }
+    
+    .container {
+      max-width: 600px;
+      margin: 0 auto;
+      background: white;
+      padding: 20px;
+      border-radius: 8px;
+      box-shadow: 0 2px 10px rgba(0, 0, 0, 0.1);
+    }
+    
+    h1 {
+      color: #1da1f2;
+      text-align: center;
+    }
+    
+    .test-btn {
+      display: block;
+      width: 100%;
+      max-width: 300px;
+      margin: 10px auto;
+      padding: 12px 20px;
+      background: #1da1f2;
+      color: white;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      cursor: pointer;
+    }
+    
+    .test-btn:hover {
+      background: #1991db;
+    }
+    
+    .log {
+      background: #f8f9fa;
+      border: 1px solid #e1e8ed;
+      border-radius: 6px;
+      padding: 15px;
+      margin-top: 20px;
+      font-family: monospace;
+      font-size: 12px;
+      max-height: 300px;
+      overflow-y: auto;
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>🧪 Popup功能测试</h1>
+    
+    <p>这个页面用于测试popup功能是否正常工作。</p>
+    
+    <button class="test-btn" onclick="testSidePanel()">测试打开侧边栏</button>
+    <button class="test-btn" onclick="testNewTab()">测试新标签页打开即刻</button>
+    <button class="test-btn" onclick="checkExtension()">检查插件状态</button>
+    <button class="test-btn" onclick="clearLog()">清空日志</button>
+    
+    <div id="log" class="log">
+      <div>等待测试...</div>
+    </div>
+  </div>
+
+  <script>
+    function log(message) {
+      const logEl = document.getElementById('log');
+      const time = new Date().toLocaleTimeString();
+      logEl.innerHTML += `<div>[${time}] ${message}</div>`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+    
+    function clearLog() {
+      document.getElementById('log').innerHTML = '<div>日志已清空</div>';
+    }
+    
+    function testSidePanel() {
+      log('🧪 测试打开侧边栏...');
+      
+      if (!chrome.runtime) {
+        log('❌ chrome.runtime 不可用');
+        return;
+      }
+      
+      chrome.runtime.sendMessage({
+        action: 'openSidePanel'
+      }, function(response) {
+        if (chrome.runtime.lastError) {
+          log('❌ Runtime错误: ' + chrome.runtime.lastError.message);
+          return;
+        }
+        
+        log('📨 收到响应: ' + JSON.stringify(response));
+        
+        if (response && response.success) {
+          log('✅ 侧边栏打开成功');
+        } else {
+          log('❌ 侧边栏打开失败: ' + (response?.error || '未知错误'));
+        }
+      });
+    }
+    
+    function testNewTab() {
+      log('🧪 测试新标签页打开即刻...');
+      
+      if (!chrome.tabs) {
+        log('❌ chrome.tabs 不可用');
+        return;
+      }
+      
+      chrome.tabs.create({url: 'https://web.okjike.com'}, function(tab) {
+        if (chrome.runtime.lastError) {
+          log('❌ 创建标签页失败: ' + chrome.runtime.lastError.message);
+          return;
+        }
+        
+        log('✅ 新标签页创建成功: ' + tab.id);
+      });
+    }
+    
+    function checkExtension() {
+      log('🧪 检查插件状态...');
+      
+      log('📋 可用API:');
+      log('- chrome.runtime: ' + (chrome.runtime ? '✅' : '❌'));
+      log('- chrome.tabs: ' + (chrome.tabs ? '✅' : '❌'));
+      log('- chrome.sidePanel: ' + (chrome.sidePanel ? '✅' : '❌'));
+      
+      if (chrome.runtime) {
+        log('- runtime.id: ' + chrome.runtime.id);
+      }
+    }
+    
+    // 页面加载时自动检查
+    window.addEventListener('load', () => {
+      log('📄 测试页面加载完成');
+      checkExtension();
+    });
+  </script>
+</body>
+</html> 
