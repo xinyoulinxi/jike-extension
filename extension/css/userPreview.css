@@ -7,11 +7,10 @@
   border: 1px solid #e1e8ed;
   padding: 0;
   width: 240px;
-  max-height: min(90vh, 650px);
+  max-height: min(80vh, 550px);
   display: flex;
   flex-direction: column;
-  overflow-y: auto;
-  overflow-x: hidden;
+  overflow: hidden;
   opacity: 0;
   visibility: hidden;
   transform: scale(0.8) translateY(10px);
@@ -168,14 +167,16 @@
   padding: 20px 12px 12px;
   z-index: 1;
   flex: 1;
-  overflow: visible;
+  overflow-y: auto;
+  overflow-x: hidden;
   min-height: 0;
 }
 
 .preview-content-main {
   padding: 12px 12px 12px;
   flex: 1;
-  overflow: visible;
+  overflow-y: auto;
+  overflow-x: hidden;
   min-height: 0;
 }
 
@@ -237,7 +238,8 @@
   animation: slideInUp 0.4s ease;
   height: 100%;
   max-height: 100%;
-  overflow: visible;
+  overflow-y: auto;
+  overflow-x: hidden;
 }
 
 .preview-header {

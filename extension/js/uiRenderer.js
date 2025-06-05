@@ -866,30 +866,13 @@ class UIRenderer {
         textElement.innerHTML = '✅ 加载完成';
         hintElement.textContent = `找到 ${posts.length} 条动态`;
         
-        // 延迟显示帖子列表以展示成功动画
-        setTimeout(() => {
-          // 显示帖子列表并添加动画
-          postsContainer.innerHTML = this.generatePostsHTML(posts);
-          postsContainer.classList.add('posts-container-loaded');
-          this.bindPostEvents(postsContainer);
-          
-          // 显示成功提示
-          this.showToast(`✨ 加载了 ${posts.length} 条最近动态`);
-          
-          // 滚动到新内容
-          setTimeout(() => {
-            const cardRect = this.previewCard.getBoundingClientRect();
-            const viewportHeight = window.innerHeight;
-            
-            if (cardRect.bottom > viewportHeight) {
-              this.previewCard.scrollTo({
-                top: this.previewCard.scrollHeight - this.previewCard.clientHeight,
-                behavior: 'smooth'
-              });
-            }
-          }, 300);
-          
-        }, 800); // 等待成功动画完成
+        // 显示帖子列表并添加动画
+        postsContainer.innerHTML = this.generatePostsHTML(posts);
+        postsContainer.classList.add('posts-container-loaded');
+        this.bindPostEvents(postsContainer);
+        
+        // 显示成功提示
+        this.showToast(`✨ 加载了 ${posts.length} 条最近动态`);
         
       } else {
         // 显示空状态
@@ -909,7 +892,7 @@ class UIRenderer {
             </div>
           `;
           postsContainer.classList.add('posts-container-loaded');
-        }, 500);
+        }, 300);
       }
       
     } catch (error) {
