@@ -245,6 +245,7 @@
   font-size: 12px;
   color: #1da1f2;
   margin-bottom: 4px;
+  white-space: pre-wrap;
 }
 
 .profile-tags {
@@ -295,6 +296,7 @@
   line-height: 1.4;
   margin-bottom: 12px;
   word-wrap: break-word;
+  white-space: pre-wrap;
 }
 
 .profile-detail {
@@ -315,6 +317,7 @@
   color: #657786;
   word-wrap: break-word;
   flex: 1;
+  white-space: pre-wrap;
 }
 
 .location-tags, .interest-tags {
