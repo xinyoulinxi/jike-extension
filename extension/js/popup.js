@@ -86,10 +86,10 @@ function openSidePanel() {
   });
 }
 
-// 打开即刻网站
-function openJike() {
-  console.log('🌐 打开即刻网站...');
-  chrome.tabs.create({url: 'https://web.okjike.com'});
+// 打开插件设置页面
+function openOptions() {
+  console.log('⚙️ 打开插件设置页面...');
+  chrome.runtime.openOptionsPage();
   window.close();
 }
 
@@ -114,17 +114,17 @@ document.addEventListener('DOMContentLoaded', function() {
     console.error('❌ 未找到openSidebarBtn按钮');
   }
   
-  // 绑定打开即刻按钮
-  const openJikeBtn = document.getElementById('open-jike');
-  console.log('🔍 查找即刻按钮:', openJikeBtn);
-  if (openJikeBtn) {
-    console.log('✅ 找到即刻按钮，绑定点击事件');
-    openJikeBtn.addEventListener('click', function(event) {
-      console.log('🖱️ 用户点击打开即刻按钮', event);
-      openJike();
+  // 绑定设置按钮
+  const openOptionsBtn = document.getElementById('open-options');
+  console.log('🔍 查找设置按钮:', openOptionsBtn);
+  if (openOptionsBtn) {
+    console.log('✅ 找到设置按钮，绑定点击事件');
+    openOptionsBtn.addEventListener('click', function(event) {
+      console.log('🖱️ 用户点击打开设置按钮', event);
+      openOptions();
     });
   } else {
-    console.error('❌ 未找到open-jike按钮');
+    console.error('❌ 未找到open-options按钮');
   }
   
   console.log('🎉 jike plus popup 初始化完成');

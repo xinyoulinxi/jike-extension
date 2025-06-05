@@ -20,6 +20,7 @@
       margin-bottom: 16px;
       padding-bottom: 12px;
       border-bottom: 1px solid #e1e8ed;
+      position: relative;
     }
     
     .logo {
@@ -39,6 +40,36 @@
       font-size: 18px;
       font-weight: 600;
       color: #14171a;
+      flex: 1;
+    }
+    
+    .settings-btn {
+      width: 28px;
+      height: 28px;
+      background: #f7f9fa;
+      border: 1px solid #e1e8ed;
+      border-radius: 6px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      padding: 0;
+    }
+    
+    .settings-btn:hover {
+      background: #e1e8ed;
+      border-color: #1da1f2;
+    }
+    
+    .settings-btn svg {
+      width: 16px;
+      height: 16px;
+      color: #657786;
+    }
+    
+    .settings-btn:hover svg {
+      color: #1da1f2;
     }
     
     .description {
@@ -120,6 +151,12 @@
   <div class="header">
     <div class="logo">J+</div>
     <div class="title">jike plus</div>
+    <button class="settings-btn" id="open-options" title="插件设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <circle cx="12" cy="12" r="3"></circle>
+        <path d="M12 1v6m0 6v6m11-7h-6m-6 0H1"></path>
+      </svg>
+    </button>
   </div>
   
   <div class="description">
@@ -132,10 +169,6 @@
   
   <button class="button" id="openSidebarBtn">
     打开侧边栏
-  </button>
-  
-  <button class="button" id="open-jike" style="background: #657786; margin-bottom: 16px;">
-    新标签页打开即刻
   </button>
   
   <div class="features">

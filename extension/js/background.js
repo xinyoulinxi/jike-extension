@@ -18,8 +18,8 @@ chrome.runtime.onInstalled.addListener(() => {
   });
   
   chrome.contextMenus.create({
-    id: 'openJike',
-    title: '新标签页打开即刻',
+    id: 'openOptions',
+    title: '插件设置',
     contexts: ['action']
   });
   
@@ -53,13 +53,13 @@ chrome.contextMenus.onClicked.addListener(async (info, tab) => {
     } catch (error) {
       console.error('通过右键菜单打开侧边栏失败:', error);
     }
-  } else if (info.menuItemId === 'openJike') {
-    console.log('通过右键菜单打开即刻');
+  } else if (info.menuItemId === 'openOptions') {
+    console.log('通过右键菜单打开设置页面');
     try {
-      await chrome.tabs.create({url: 'https://web.okjike.com'});
-      console.log('即刻标签页已通过右键菜单创建');
+      chrome.runtime.openOptionsPage();
+      console.log('设置页面已通过右键菜单打开');
     } catch (error) {
-      console.error('通过右键菜单打开即刻失败:', error);
+      console.error('通过右键菜单打开设置页面失败:', error);
     }
   }
 });
