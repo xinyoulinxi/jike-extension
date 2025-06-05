@@ -71,15 +71,19 @@
 /* 响应式调整 */
 @media (max-width: 768px) {
   .user-preview-card {
-    width: 220px !important;
-    max-width: calc(100vw - 40px);
+    /* 保持合理的最小宽度，不要过度缩小 */
+    width: 280px !important;
+    min-width: 280px;
+    max-width: calc(100vw - 20px);
   }
 }
 
 @media (max-width: 480px) {
   .user-preview-card {
-    width: 200px !important;
-    max-width: calc(100vw - 20px);
+    /* 即使在很窄的屏幕上也保持最小可用宽度 */
+    width: 260px !important;
+    min-width: 260px;
+    max-width: calc(100vw - 16px);
   }
   
   .preview-header {
@@ -94,6 +98,38 @@
   .profile-detail {
     margin-bottom: 6px;
     font-size: 11px;
+  }
+}
+
+@media (max-width: 320px) {
+  .user-preview-card {
+    /* 极窄屏幕下的最小宽度 */
+    width: 240px !important;
+    min-width: 240px;
+    max-width: calc(100vw - 12px);
+  }
+  
+  .preview-content-main,
+  .preview-content-overlay {
+    padding: 8px;
+  }
+  
+  .preview-avatar,
+  .preview-avatar-placeholder {
+    width: 40px;
+    height: 40px;
+  }
+  
+  .avatar-initial {
+    font-size: 16px;
+  }
+  
+  .preview-name {
+    font-size: 14px;
+  }
+  
+  .stat-count {
+    font-size: 12px;
   }
 }
 

@@ -53,12 +53,21 @@ class UIRenderer {
     const viewportWidth = window.innerWidth;
     const viewportHeight = window.innerHeight;
     
-    // 估算卡片尺寸
+    // 优化的卡片尺寸估算 - 在窄屏幕下保持合理宽度
     let estimatedWidth = 320;
     let estimatedHeight = 200;
     
-    if (viewportWidth < 768) {
-      estimatedWidth = 280;
+    if (viewportWidth <= 320) {
+      // 极窄屏幕：保持最小可用宽度
+      estimatedWidth = Math.min(240, viewportWidth - 12);
+      estimatedHeight = 180;
+    } else if (viewportWidth <= 480) {
+      // 窄屏幕：保持合理宽度
+      estimatedWidth = Math.min(260, viewportWidth - 16);
+      estimatedHeight = 180;
+    } else if (viewportWidth <= 768) {
+      // 中等屏幕：稍微缩小但保持可读性
+      estimatedWidth = Math.min(280, viewportWidth - 20);
       estimatedHeight = 180;
     }
     
@@ -69,60 +78,77 @@ class UIRenderer {
     
     let left, top, position;
     
-    // 更保守的空间判断
-    const minSpaceBuffer = 30;
+    // 在窄屏幕下减少空间缓冲，更积极地利用空间
+    const minSpaceBuffer = viewportWidth <= 480 ? 10 : 20;
     
-    if (spaceBelow >= estimatedHeight + minSpaceBuffer) {
-      // 下方有足够空间
-      position = 'bottom';
-      top = rect.bottom + 8;
-      left = rect.left;
-    } else if (spaceAbove >= estimatedHeight + minSpaceBuffer) {
-      // 上方有足够空间
-      position = 'top';
-      top = rect.top - estimatedHeight - 8;
-      left = rect.left;
-    } else if (spaceRight >= estimatedWidth + minSpaceBuffer) {
-      // 右侧有足够空间
-      position = 'right';
-      left = rect.right + 8;
-      top = rect.top;
-    } else if (spaceLeft >= estimatedWidth + minSpaceBuffer) {
-      // 左侧有足够空间
-      position = 'left';
-      left = rect.left - estimatedWidth - 8;
-      top = rect.top;
-    } else {
-      // 覆盖模式
-      position = 'overlay';
-      left = (viewportWidth - estimatedWidth) / 2;
-      top = (viewportHeight - estimatedHeight) / 2;
-    }
-    
-    // 严格的边界检查
-    if (left + estimatedWidth > viewportWidth - 10) {
-      left = viewportWidth - estimatedWidth - 10;
-    }
-    if (left < 10) {
-      left = 10;
-    }
-    if (top + estimatedHeight > viewportHeight - 10) {
-      if (position === 'bottom') {
-        // 如果下方空间不够，强制切换到上方
+    // 优先级调整：在窄屏幕下优先使用上下空间
+    if (viewportWidth <= 768) {
+      // 窄屏幕优先策略：上下 > 覆盖 > 左右
+      if (spaceBelow >= estimatedHeight + minSpaceBuffer) {
+        position = 'bottom';
+        top = rect.bottom + 8;
+        left = rect.left;
+      } else if (spaceAbove >= estimatedHeight + minSpaceBuffer) {
         position = 'top';
         top = rect.top - estimatedHeight - 8;
-        if (top < 10) {
-          // 上方也不够，使用覆盖模式
-          position = 'overlay';
-          top = 10;
-          left = (viewportWidth - estimatedWidth) / 2;
-        }
+        left = rect.left;
       } else {
-        top = viewportHeight - estimatedHeight - 10;
+        // 窄屏幕下直接使用覆盖模式，因为左右空间通常不够
+        position = 'overlay';
+        left = (viewportWidth - estimatedWidth) / 2;
+        top = Math.max(10, (viewportHeight - estimatedHeight) / 2);
+      }
+    } else {
+      // 宽屏幕正常策略：下 > 上 > 右 > 左 > 覆盖
+      if (spaceBelow >= estimatedHeight + minSpaceBuffer) {
+        position = 'bottom';
+        top = rect.bottom + 8;
+        left = rect.left;
+      } else if (spaceAbove >= estimatedHeight + minSpaceBuffer) {
+        position = 'top';
+        top = rect.top - estimatedHeight - 8;
+        left = rect.left;
+      } else if (spaceRight >= estimatedWidth + minSpaceBuffer) {
+        position = 'right';
+        left = rect.right + 8;
+        top = rect.top;
+      } else if (spaceLeft >= estimatedWidth + minSpaceBuffer) {
+        position = 'left';
+        left = rect.left - estimatedWidth - 8;
+        top = rect.top;
+      } else {
+        position = 'overlay';
+        left = (viewportWidth - estimatedWidth) / 2;
+        top = (viewportHeight - estimatedHeight) / 2;
       }
     }
-    if (top < 10) {
-      top = 10;
+    
+    // 边界检查和调整
+    const margin = viewportWidth <= 480 ? 6 : 10;
+    
+    if (left + estimatedWidth > viewportWidth - margin) {
+      left = viewportWidth - estimatedWidth - margin;
+    }
+    if (left < margin) {
+      left = margin;
+    }
+    if (top + estimatedHeight > viewportHeight - margin) {
+      if (position === 'bottom') {
+        // 如果下方空间不够，尝试切换到上方
+        position = 'top';
+        top = rect.top - estimatedHeight - 8;
+        if (top < margin) {
+          // 上方也不够，使用覆盖模式
+          position = 'overlay';
+          top = margin;
+          left = Math.max(margin, (viewportWidth - estimatedWidth) / 2);
+        }
+      } else {
+        top = viewportHeight - estimatedHeight - margin;
+      }
+    }
+    if (top < margin) {
+      top = margin;
     }
     
     // 设置初始位置
@@ -137,10 +163,12 @@ class UIRenderer {
     
     console.log('初步定位:', {
       position,
+      视口尺寸: { width: viewportWidth, height: viewportHeight },
       估算尺寸: { width: estimatedWidth, height: estimatedHeight },
       初始坐标: { left, top },
-      目标元素: { top: rect.top, bottom: rect.bottom },
-      可用空间: { spaceBelow, spaceAbove, spaceRight, spaceLeft }
+      目标元素: { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right },
+      可用空间: { spaceBelow, spaceAbove, spaceRight, spaceLeft },
+      边距: margin
     });
   }
 
