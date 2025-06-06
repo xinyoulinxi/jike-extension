@@ -127,11 +127,11 @@ class HotComments {
     hotCommentsContainer.className = 'hot-comments-container';
     hotCommentsContainer.innerHTML = `
       <div class="hot-comments-header">
-        <span class="hot-comments-title">🔥 热评</span>
+        <span class="hot-comments-title">评论</span>
       </div>
       <div class="hot-comments-loading">
         <div class="loading-spinner"></div>
-        <span>正在加载热评...</span>
+        <span>正在加载评论...</span>
       </div>
       <div class="hot-comments-list"></div>
     `;
@@ -174,7 +174,7 @@ class HotComments {
     } catch (error) {
       console.error('加载热评时出错:', error);
       // 出错时显示错误信息
-      this.showError(container);
+      this.showError(container, userId, postContent);
     }
   }
 
@@ -185,7 +185,10 @@ class HotComments {
         <div class="comment-user">
           <img class="comment-avatar" src="${comment.user.avatar}" alt="${comment.user.screenName}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmMGYwZjAiLz4KPHBhdGggZD0iTTEyIDEyYzIuMjA5IDAgNC0xLjc5MSA0LTRzLTEuNzkxLTQtNC00LTQgMS43OTEtNCA0IDEuNzkxIDQgNCA0eiIgZmlsbD0iI2NjYyIvPgo8cGF0aCBkPSJNNCAyMGMwLTQgMy42LTggOC04czggNCA4IDgiIGZpbGw9IiNjY2MiLz4KPC9zdmc+'">
           <span class="comment-username">${comment.user.screenName}</span>
-          <span class="comment-likes">❤️ ${comment.likeCount}</span>
+          <div class="comment-likes">
+            <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" width="16px" height="16px"><path d="M13.2 2.4c-1.848 0-3.383 3.813-4.526 6.076A.965.965 0 0 1 7.807 9H5.4A2.4 2.4 0 0 0 3 11.4V18a2.4 2.4 0 0 0 2.4 2.4h11.162a3.6 3.6 0 0 0 3.432-2.516l1.82-5.761A2.4 2.4 0 0 0 19.526 9h-3.554c-.732 0-1.215-.764-.984-1.46 1.11-3.336-.03-5.14-1.788-5.14ZM8.1 8.4v12" stroke="currentColor" stroke-width="1.8"></path></svg>
+            <span>${comment.likeCount}</span>
+          </div>
         </div>
         <div class="comment-content">${this.formatCommentContent(comment.content)}</div>
         ${comment.pictures && comment.pictures.length > 0 ? 
@@ -219,16 +222,33 @@ class HotComments {
     const loadingElement = container.querySelector('.hot-comments-loading');
     if (loadingElement) {
       loadingElement.innerHTML = '<span class="no-comments">暂无热评</span>';
-      loadingElement.style.display = 'block';
+      loadingElement.style.display = 'flex';
     }
   }
 
   // 显示错误状态
-  showError(container) {
+  showError(container, userId, postContent) {
     const loadingElement = container.querySelector('.hot-comments-loading');
     if (loadingElement) {
-      loadingElement.innerHTML = '<span class="error-message">加载失败</span>';
-      loadingElement.style.display = 'block';
+      loadingElement.innerHTML = `
+        <div class="error-wrapper">
+          <span class="error-message">加载失败</span>
+          <button class="retry-button">重试</button>
+        </div>
+      `;
+      loadingElement.style.display = 'flex';
+      
+      loadingElement.querySelector('.retry-button').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        loadingElement.innerHTML = `
+          <div class="loading-spinner"></div>
+          <span>正在加载评论...</span>
+        `;
+        
+        this.loadHotComments(container, userId, postContent);
+      }, { once: true });
     }
   }
 
