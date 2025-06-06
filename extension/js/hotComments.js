@@ -8,13 +8,24 @@ class HotComments {
     this.apiService = new ApiService();
     this.processedPosts = new Set();
     this.observer = null;
+    this.settings = { loadCommentsByDefault: true };
     this.init();
   }
 
-  init() {
-    console.log('🔥 初始化热评功能...');
+  async init() {
+    await this.loadSettings();
+    console.log('🔥 初始化热评功能, 设置:', this.settings);
     this.startObserver();
     this.processExistingPosts();
+  }
+
+  async loadSettings() {
+    return new Promise(resolve => {
+        chrome.storage.local.get(['loadCommentsByDefault'], (result) => {
+            this.settings.loadCommentsByDefault = result.loadCommentsByDefault !== false;
+            resolve();
+        });
+    });
   }
 
   // 启动DOM监听器
@@ -99,8 +110,13 @@ class HotComments {
         return;
       }
 
-      // 添加热评容器
-      this.addHotCommentsContainer(postElement, userId, postContent);
+      if (this.settings.loadCommentsByDefault) {
+        // 添加热评容器并自动加载
+        this.addHotCommentsContainer(postElement, userId, postContent);
+      } else {
+        // 只添加加载按钮
+        this.addLoadCommentsButton(postElement, userId, postContent);
+      }
       
     } catch (error) {
       console.error('处理帖子时出错:', error);
@@ -111,6 +127,28 @@ class HotComments {
   extractUserIdFromHref(href) {
     const match = href.match(/\/u\/([^\/\?]+)/);
     return match ? match[1] : null;
+  }
+
+  addLoadCommentsButton(postElement, userId, postContent) {
+    const actionBar = postElement.querySelector('.jk-7yjp5b');
+    if (!actionBar || actionBar.parentNode.querySelector('.load-comments-button-wrapper, .hot-comments-container')) {
+        return;
+    }
+
+    const buttonWrapper = document.createElement('div');
+    buttonWrapper.className = 'load-comments-button-wrapper';
+    buttonWrapper.innerHTML = `<button class="load-comments-button">查看评论</button>`;
+    
+    actionBar.parentNode.insertBefore(buttonWrapper, actionBar.nextSibling);
+
+    buttonWrapper.querySelector('.load-comments-button').addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        
+        buttonWrapper.remove();
+        
+        this.addHotCommentsContainer(postElement, userId, postContent);
+    }, { once: true });
   }
 
   // 添加热评容器

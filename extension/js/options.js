@@ -229,4 +229,26 @@ function showStatus(message, type = 'success') {
   }
   
   console.log(`状态显示 [${type}]:`, message);
-} 
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    const loadCommentsSwitch = document.getElementById('load-comments-switch');
+    const statusMessage = document.getElementById('status-message');
+
+    // Load saved settings from chrome.storage
+    chrome.storage.local.get(['loadCommentsByDefault'], (result) => {
+        // Default to true if not set
+        loadCommentsSwitch.checked = result.loadCommentsByDefault !== false;
+    });
+
+    // Save settings on change
+    loadCommentsSwitch.addEventListener('change', () => {
+        const value = loadCommentsSwitch.checked;
+        chrome.storage.local.set({ loadCommentsByDefault: value }, () => {
+            statusMessage.textContent = '设置已保存。';
+            setTimeout(() => {
+                statusMessage.textContent = '';
+            }, 1500);
+        });
+    });
+}); 
