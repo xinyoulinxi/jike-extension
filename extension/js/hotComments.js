@@ -1,0 +1,237 @@
+/**
+ * 热评显示功能模块
+ * 在即刻帖子下方显示热门评论
+ */
+
+class HotComments {
+  constructor() {
+    this.apiService = new ApiService();
+    this.processedPosts = new Set();
+    this.observer = null;
+    this.init();
+  }
+
+  init() {
+    console.log('🔥 初始化热评功能...');
+    this.startObserver();
+    this.processExistingPosts();
+  }
+
+  // 启动DOM监听器
+  startObserver() {
+    this.observer = new MutationObserver((mutations) => {
+      let shouldProcess = false;
+      
+      mutations.forEach((mutation) => {
+        if (mutation.type === 'childList') {
+          mutation.addedNodes.forEach((node) => {
+            if (node.nodeType === Node.ELEMENT_NODE) {
+              // 检查是否有新的帖子
+              if (node.classList?.contains('jk-7fx8pr') || 
+                  node.querySelector?.('.jk-7fx8pr')) {
+                shouldProcess = true;
+              }
+            }
+          });
+        }
+      });
+      
+      if (shouldProcess) {
+        setTimeout(() => this.processExistingPosts(), 500);
+      }
+    });
+
+    this.observer.observe(document.body, {
+      childList: true,
+      subtree: true
+    });
+  }
+
+  // 处理现有帖子
+  processExistingPosts() {
+    const posts = document.querySelectorAll('.jk-7fx8pr');
+    console.log(`发现 ${posts.length} 个帖子`);
+    
+    posts.forEach((post, index) => {
+      if (!this.processedPosts.has(post)) {
+        this.processedPosts.add(post);
+        setTimeout(() => this.processPost(post), index * 200); // 分批处理，避免过载
+      }
+    });
+  }
+
+  // 处理单个帖子
+  async processPost(postElement) {
+    try {
+      // 检查是否已有热评区域
+      if (postElement.querySelector('.hot-comments-container')) {
+        return;
+      }
+
+      // 获取帖子内容
+      const contentElement = postElement.querySelector('.jk-1i93uyw');
+      const postContent = contentElement ? contentElement.textContent.trim() : '';
+
+      if (!postContent) {
+          console.log('未找到帖子内容，跳过');
+          return;
+      }
+
+      // 获取用户信息
+      const userLink = postElement.querySelector('a[href*="/u/"]');
+      if (!userLink) {
+        console.log('未找到用户链接，跳过该帖子');
+        return;
+      }
+
+      const userHref = userLink.getAttribute('href');
+      const userId = this.extractUserIdFromHref(userHref);
+      if (!userId) {
+        console.log('无法提取用户ID，跳过该帖子');
+        return;
+      }
+
+      // 添加热评容器
+      this.addHotCommentsContainer(postElement, userId, postContent);
+      
+    } catch (error) {
+      console.error('处理帖子时出错:', error);
+    }
+  }
+
+  // 从href中提取用户ID
+  extractUserIdFromHref(href) {
+    const match = href.match(/\/u\/([^\/\?]+)/);
+    return match ? match[1] : null;
+  }
+
+  // 添加热评容器
+  addHotCommentsContainer(postElement, userId, postContent) {
+    // 找到帖子底部的操作栏
+    const actionBar = postElement.querySelector('.jk-7yjp5b');
+    if (!actionBar) {
+      console.log('未找到操作栏，跳过该帖子');
+      return;
+    }
+
+    // 创建热评容器
+    const hotCommentsContainer = document.createElement('div');
+    hotCommentsContainer.className = 'hot-comments-container';
+    hotCommentsContainer.innerHTML = `
+      <div class="hot-comments-header">
+        <span class="hot-comments-title">🔥 热评</span>
+      </div>
+      <div class="hot-comments-loading">
+        <div class="loading-spinner"></div>
+        <span>正在加载热评...</span>
+      </div>
+      <div class="hot-comments-list"></div>
+    `;
+
+    // 插入到操作栏之后
+    actionBar.parentNode.insertBefore(hotCommentsContainer, actionBar.nextSibling);
+
+    // 异步加载热评
+    this.loadHotComments(hotCommentsContainer, userId, postContent);
+  }
+
+  // 加载热评
+  async loadHotComments(container, userId, postContent) {
+    try {
+      const loadingElement = container.querySelector('.hot-comments-loading');
+      const listElement = container.querySelector('.hot-comments-list');
+      
+      // 获取该用户的最近帖子
+      const posts = await this.apiService.fetchUserPosts(userId, 10);
+      if (posts.length === 0) {
+        this.showNoComments(container);
+        return;
+      }
+
+      // 通过内容匹配找到当前帖子
+      const currentPost = posts.find(p => p.content.trim() === postContent);
+
+      if (!currentPost) {
+          console.log('无法在最近帖子中匹配到当前帖子');
+          this.showNoComments(container);
+          return;
+      }
+
+      // 获取评论
+      const comments = await this.apiService.fetchPostComments(currentPost.id, 20);
+
+      // 隐藏加载动画
+      loadingElement.style.display = 'none';
+
+      if (comments.length > 0) {
+        this.renderComments(listElement, comments);
+      } else {
+        this.showNoComments(container);
+      }
+
+    } catch (error) {
+      console.error('加载热评时出错:', error);
+      this.showError(container);
+    }
+  }
+
+  // 渲染评论
+  renderComments(listElement, comments) {
+    listElement.innerHTML = comments.map(comment => `
+      <div class="hot-comment-item">
+        <div class="comment-user">
+          <img class="comment-avatar" src="${comment.user.avatar}" alt="${comment.user.screenName}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmMGYwZjAiLz4KPHBhdGggZD0iTTEyIDEyYzIuMjA5IDAgNC0xLjc5MSA0LTRzLTEuNzkxLTQtNC00LTQgMS43OTEtNCA0IDEuNzkxIDQgNCA0eiIgZmlsbD0iI2NjYyIvPgo8cGF0aCBkPSJNNCAyMGMwLTQgMy42LTggOC04czggNCA4IDgiIGZpbGw9IiNjY2MiLz4KPC9zdmc+'">
+          <span class="comment-username">${comment.user.screenName}</span>
+          <span class="comment-likes">❤️ ${comment.likeCount}</span>
+        </div>
+        <div class="comment-content">${this.formatCommentContent(comment.content)}</div>
+        ${comment.pictures && comment.pictures.length > 0 ? 
+          `<div class="comment-images">
+            ${comment.pictures.slice(0, 3).map(pic => 
+              `<img class="comment-image" src="${pic.thumbnailUrl || pic.picUrl}" alt="评论图片">`
+            ).join('')}
+          </div>` : ''
+        }
+      </div>
+    `).join('');
+  }
+
+  // 格式化评论内容
+  formatCommentContent(content) {
+    if (!content) return '';
+    
+    // 截断过长的内容
+    if (content.length > 120) {
+      content = content.substring(0, 120) + '...';
+    }
+    
+    // 简单的链接处理
+    content = content.replace(/(https?:\/\/[^\s]+)/g, '<a href="$1" target="_blank" rel="noopener">$1</a>');
+    
+    return content;
+  }
+
+  // 显示无评论状态
+  showNoComments(container) {
+    const loadingElement = container.querySelector('.hot-comments-loading');
+    loadingElement.innerHTML = '<span class="no-comments">暂无热评</span>';
+  }
+
+  // 显示错误状态
+  showError(container) {
+    const loadingElement = container.querySelector('.hot-comments-loading');
+    loadingElement.innerHTML = '<span class="error-message">加载失败</span>';
+  }
+
+  // 销毁
+  destroy() {
+    if (this.observer) {
+      this.observer.disconnect();
+    }
+    // 移除所有热评容器
+    document.querySelectorAll('.hot-comments-container').forEach(el => el.remove());
+  }
+}
+
+// 导出模块
+window.HotComments = HotComments; 

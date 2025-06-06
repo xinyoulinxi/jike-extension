@@ -6,6 +6,7 @@
 // 全局标记，避免重复初始化
 let userPreviewInitialized = false;
 let userPreviewInstance = null;
+let hotCommentsInstance = null;
 
 // 扩展UserPreview类，添加缺失的方法
 class ExtendedUserPreview extends UserPreview {
@@ -63,6 +64,15 @@ class ExtendedUserPreview extends UserPreview {
   }
 }
 
+function initHotCommentsFeature() {
+  if (hotCommentsInstance) {
+    console.log('热评功能已经初始化，跳过。');
+    return;
+  }
+  console.log('🚀 开始初始化热评功能...');
+  hotCommentsInstance = new HotComments();
+}
+
 // 直接定义用户预览功能初始化
 function initUserPreviewFeature() {
   if (userPreviewInitialized) {
@@ -92,6 +102,9 @@ function createUserPreviewCard() {
 
 // 启动用户预览功能
 initUserPreviewFeature();
+
+// 初始化热评功能
+initHotCommentsFeature();
 
 // 页面加载完成后的增强功能
 window.addEventListener('DOMContentLoaded', () => {

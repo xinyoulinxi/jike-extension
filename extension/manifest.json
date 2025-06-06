@@ -23,9 +23,10 @@
         "js/apiService.js", 
         "js/uiRenderer.js",
         "js/userPreview.js",
+        "js/hotComments.js",
         "js/content.js"
       ],
-      "css": ["css/userPreview.css"],
+      "css": ["css/userPreview.css", "css/hotComments.css"],
       "run_at": "document_end",
       "all_frames": true
     }

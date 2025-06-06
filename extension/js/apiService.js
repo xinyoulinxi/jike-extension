@@ -446,6 +446,72 @@ class ApiService {
       return [];
     }
   }
+
+  // 获取帖子评论
+  async fetchPostComments(postId, limit = 20) {
+    try {
+      console.log('开始获取帖子评论:', { postId, limit });
+      
+      const headers = await this.getAuthHeaders();
+      if (!headers['X-Jike-Access-Token'] && !headers['x-jike-access-token']) {
+        console.warn('无访问令牌，跳过评论获取');
+        return [];
+      }
+
+      const response = await fetch('https://api.ruguoapp.com/1.0/comments/listPrimary', {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+          'Accept': 'application/json, text/plain, */*',
+          'Origin': 'https://web.okjike.com',
+          'Referer': 'https://web.okjike.com/',
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36'
+        },
+        body: JSON.stringify({
+          limit: limit,
+          targetId: postId,
+          targetType: "ORIGINAL_POST",
+          order: "LIKES"
+        })
+      });
+
+      if (!response.ok) {
+        throw new Error(`获取帖子评论失败: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('帖子评论原始数据:', data);
+
+      if (data && data.data) {
+        const comments = data.data
+          .filter(comment => comment.type === 'COMMENT')
+          .slice(0, 2) // 只取前两个热评
+          .map(comment => {
+            return {
+              id: comment.id,
+              content: comment.content || '',
+              likeCount: comment.likeCount || 0,
+              user: {
+                username: comment.user?.username || '匿名用户',
+                screenName: comment.user?.screenName || '匿名用户',
+                avatar: comment.user?.avatarImage?.picUrl || ''
+              },
+              createdAt: comment.createdAt,
+              pictures: comment.pictures || []
+            };
+          });
+        
+        console.log('解析后的热评:', comments);
+        return comments;
+      }
+
+      return [];
+    } catch (error) {
+      console.error('获取帖子评论时出错:', error);
+      return [];
+    }
+  }
 }
 
 // 导出模块
