@@ -137,7 +137,7 @@ class HotComments {
         case 'SUCCESS':
             const topComments = data.comments
               .sort((a, b) => b.likeCount - a.likeCount)
-              .slice(0, 2);
+              .slice(0, 5);
             this.renderComments(container.querySelector('.hot-comments-list'), topComments);
             break;
         case 'NO_COMMENTS':
@@ -199,7 +199,7 @@ class HotComments {
     hotCommentsContainer.className = 'hot-comments-container';
     hotCommentsContainer.innerHTML = `
       <div class="hot-comments-header">
-        <span class="hot-comments-title">评论</span>
+        <span class="hot-comments-title">🔥 热评</span>
       </div>
       <div class="hot-comments-loading">
         <div class="loading-spinner"></div>
@@ -380,7 +380,7 @@ class HotComments {
 
       if (comments && comments.length > 0) {
         this.commentCache.set(cacheKey, { status: 'SUCCESS', data: { ...args, comments }});
-        const topComments = comments.sort((a, b) => b.likeCount - a.likeCount).slice(0, 2);
+        const topComments = comments.sort((a, b) => b.likeCount - a.likeCount).slice(0, 5);
         this.renderComments(listElement, topComments);
       } else {
         this.commentCache.set(cacheKey, { status: 'NO_COMMENTS', data: args });
@@ -436,24 +436,31 @@ class HotComments {
   }
 
   handleCommentClick(event) {
-    // 阻止链接跳转和预览
-    if (event.target.closest('.comment-user a')) {
-        event.stopPropagation();
-        return;
+    const targetElement = event.target;
+
+    // Prioritize image clicks
+    const imageLink = targetElement.closest('.comment-image-link');
+    if (imageLink && imageLink.closest('.hot-comments-container')) {
+      event.preventDefault();
+      event.stopPropagation();
+      this.showLightbox(imageLink.href);
+      return;
     }
 
-    const likeButton = event.target.closest('.comment-likes');
-    if (likeButton) {
-        event.stopPropagation();
-        this.handleLike(likeButton);
-        return;
+    // Then check for like button
+    const likeButton = targetElement.closest('.comment-likes');
+    if (likeButton && likeButton.closest('.hot-comments-container')) {
+      event.preventDefault(); // Good practice
+      event.stopPropagation();
+      this.handleLike(likeButton);
+      return;
     }
-    
-    const imageLink = event.target.closest('.comment-image-link');
-    if (imageLink) {
-        event.preventDefault();
-        event.stopPropagation();
-        this.showLightbox(imageLink.href);
+
+    // Finally, check for user profile links to stop propagation
+    const userLink = targetElement.closest('.comment-user a');
+    if (userLink && userLink.closest('.hot-comments-container')) {
+      event.stopPropagation();
+      return;
     }
   }
 
@@ -597,6 +604,7 @@ class HotComments {
     if (this.observer) {
       this.observer.disconnect();
     }
+    document.body.removeEventListener('click', this.boundHandleCommentClick, true);
     // 移除所有热评容器
     document.querySelectorAll('.hot-comments-container').forEach(el => el.remove());
   }
