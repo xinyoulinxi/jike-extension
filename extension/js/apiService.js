@@ -440,9 +440,9 @@ class ApiService {
   }
 
   // 获取帖子评论
-  async fetchPostComments(postId, limit = 20) {
+  async fetchPostComments(postId, postType = 'ORIGINAL_POST', limit = 20) {
     try {
-      console.log('开始获取帖子评论:', { postId, limit });
+      console.log('开始获取帖子评论:', { postId, postType, limit });
       
       const headers = await this.getAuthHeaders();
       if (!headers['X-Jike-Access-Token'] && !headers['x-jike-access-token']) {
@@ -463,7 +463,7 @@ class ApiService {
         body: JSON.stringify({
           limit: limit,
           targetId: postId,
-          targetType: "ORIGINAL_POST",
+          targetType: postType,
           order: "LIKES"
         })
       });
@@ -490,7 +490,9 @@ class ApiService {
                 avatar: comment.user?.avatarImage?.picUrl || ''
               },
               createdAt: comment.createdAt,
-              pictures: comment.pictures || []
+              pictures: comment.pictures || [],
+              targetType: comment.targetType,
+              liked: comment.liked || false
             };
           });
         
@@ -502,6 +504,39 @@ class ApiService {
     } catch (error) {
       console.error('获取帖子评论时出错:', error);
       return [];
+    }
+  }
+
+  async toggleCommentLike(commentId, targetType, isLiked) {
+    const endpoint = isLiked ? 'unlike' : 'like';
+    const apiUrl = `https://api.ruguoapp.com/1.0/comments/${endpoint}`;
+    console.log(`${isLiked ? '取消点赞' : '点赞'}评论:`, { commentId, targetType });
+
+    try {
+        const authHeaders = await this.getAuthHeaders();
+        const response = await fetch(apiUrl, {
+            method: 'POST',
+            headers: {
+                ...authHeaders,
+                'Content-Type': 'application/json',
+            },
+            body: JSON.stringify({
+                id: commentId,
+                targetType: targetType
+            })
+        });
+
+        if (!response.ok) {
+            const errorText = await response.text();
+            throw new Error(`请求失败: ${response.status} ${errorText}`);
+        }
+
+        const data = await response.json();
+        console.log(`评论${endpoint}成功:`, data);
+        return data;
+    } catch (error) {
+        console.error(`评论${endpoint}出错:`, error);
+        throw error;
     }
   }
 }

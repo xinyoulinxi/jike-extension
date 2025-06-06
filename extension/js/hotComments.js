@@ -322,7 +322,7 @@ class HotComments {
         return;
       }
 
-      const comments = await this.apiService.fetchPostComments(currentPost.id, 20);
+      const comments = await this.apiService.fetchPostComments(currentPost.id, currentPost.type, 20);
 
       // 隐藏加载动画
       loadingElement.style.display = 'none';
@@ -342,14 +342,20 @@ class HotComments {
 
   // 渲染评论
   renderComments(listElement, comments) {
-    listElement.innerHTML = comments.map(comment => `
+    listElement.innerHTML = comments.map(comment => {
+      const likedClass = comment.liked ? 'liked' : '';
+      return `
       <div class="hot-comment-item">
         <div class="comment-user">
           <a href="/u/${comment.user.username}" target="_blank">
             <img class="comment-avatar" src="${comment.user.avatar}" alt="${comment.user.screenName}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmMGYwZjAiLz4KPHBhdGggZD0iTTEyIDEyYzIuMjA5IDAgNC0xLjc5MSA0LTRzLTEuNzkxLTQtNC00LTQgMS43OTEtNCA0IDEuNzkxIDQgNCA0eiIgZmlsbD0iI2NjYyIvPgo8cGF0aCBkPSJNNCAyMGMwLTQgMy42LTggOC04czggNCA4IDgiIGZpbGw9IiNjY2MiLz4KPC9zdmc+'">
           </a>
           <a href="/u/${comment.user.username}" target="_blank" class="comment-username">${comment.user.screenName}</a>
-          <div class="comment-likes">
+          <div class="comment-likes ${likedClass}" 
+               data-comment-id="${comment.id}" 
+               data-target-type="${comment.targetType || 'ORIGINAL_POST'}" 
+               data-liked="${comment.liked}"
+               role="button">
             <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" width="16px" height="16px"><path d="M13.2 2.4c-1.848 0-3.383 3.813-4.526 6.076A.965.965 0 0 1 7.807 9H5.4A2.4 2.4 0 0 0 3 11.4V18a2.4 2.4 0 0 0 2.4 2.4h11.162a3.6 3.6 0 0 0 3.432-2.516l1.82-5.761A2.4 2.4 0 0 0 19.526 9h-3.554c-.732 0-1.215-.764-.984-1.46 1.11-3.336-.03-5.14-1.788-5.14ZM8.1 8.4v12" stroke="currentColor" stroke-width="1.8"></path></svg>
             <span>${comment.likeCount}</span>
           </div>
@@ -363,14 +369,55 @@ class HotComments {
           </div>` : ''
         }
       </div>
-    `).join('');
+    `}).join('');
 
-    listElement.addEventListener('click', (event) => {
-      // 阻止点击事件冒泡到帖子容器
-      if (event.target.closest('.comment-user a')) {
+    listElement.removeEventListener('click', this.handleCommentClick);
+    this.boundHandleCommentClick = this.handleCommentClick.bind(this);
+    listElement.addEventListener('click', this.boundHandleCommentClick);
+  }
+
+  handleCommentClick(event) {
+    if (event.target.closest('.comment-user a')) {
         event.stopPropagation();
-      }
-    });
+        return;
+    }
+
+    const likeButton = event.target.closest('.comment-likes');
+    if (likeButton) {
+        event.stopPropagation();
+        this.handleLike(likeButton);
+    }
+  }
+
+  async handleLike(likeButton) {
+    const commentId = likeButton.dataset.commentId;
+    const targetType = likeButton.dataset.targetType;
+    let isLiked = likeButton.dataset.liked === 'true';
+    const countSpan = likeButton.querySelector('span');
+    let likeCount = parseInt(countSpan.textContent);
+
+    const originalState = { isLiked, likeCount };
+
+    // Optimistic UI update
+    const newState = {
+        isLiked: !isLiked,
+        likeCount: originalState.likeCount + (isLiked ? -1 : 1)
+    };
+    
+    likeButton.classList.toggle('liked', newState.isLiked);
+    countSpan.textContent = newState.likeCount;
+    likeButton.dataset.liked = newState.isLiked;
+
+    try {
+        await this.apiService.toggleCommentLike(commentId, targetType, originalState.isLiked);
+        console.log('点赞/取消点赞成功');
+    } catch (error) {
+        console.error('点赞/取消点赞失败, 恢复UI', error);
+        // Revert UI on failure
+        likeButton.classList.toggle('liked', originalState.isLiked);
+        countSpan.textContent = originalState.likeCount;
+        likeButton.dataset.liked = originalState.isLiked;
+    }
   }
 
   // 格式化评论内容

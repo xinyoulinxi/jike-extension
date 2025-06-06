@@ -103,6 +103,21 @@
   display: flex;
   align-items: center;
   gap: 4px;
+  cursor: pointer;
+  transition: color 0.2s ease;
+}
+
+.comment-likes:hover {
+  color: #1a1a1a;
+}
+
+.comment-likes.liked {
+  color: #ff4d6a;
+  font-weight: 500;
+}
+
+.comment-likes.liked svg {
+  fill: #ff4d6a;
 }
 
 .comment-content {
@@ -265,6 +280,18 @@
   .load-comments-button:hover {
       background-color: #2c2c2e;
       border-color: #606060;
+  }
+
+  .comment-likes:hover {
+    color: #f5f5f7;
+  }
+  
+  .comment-likes.liked {
+    color: #ff5c77;
+  }
+  
+  .comment-likes.liked svg {
+    fill: #ff5c77;
   }
 }
 
