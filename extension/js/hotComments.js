@@ -68,6 +68,15 @@ class HotComments {
         return;
       }
 
+      // 获取评论数
+      // 使用SVG的path来精确定位评论按钮
+      const commentElement = postElement.querySelector('.jk-dbwa1i:has(svg > path[d^="M20.864"])');
+      const commentCount = commentElement ? parseInt(commentElement.textContent.trim().match(/\d+$/)?.[0] || '0') : 0;
+
+      if (commentCount === 0) {
+        return;
+      }
+
       // 获取帖子内容
       const contentElement = postElement.querySelector('.jk-1i93uyw');
       const postContent = contentElement ? contentElement.textContent.trim() : '';
@@ -83,7 +92,6 @@ class HotComments {
         console.log('未找到用户链接，跳过该帖子');
         return;
       }
-
       const userHref = userLink.getAttribute('href');
       const userId = this.extractUserIdFromHref(userHref);
       if (!userId) {
@@ -141,12 +149,7 @@ class HotComments {
       const loadingElement = container.querySelector('.hot-comments-loading');
       const listElement = container.querySelector('.hot-comments-list');
       
-      // 获取该用户的最近帖子
       const posts = await this.apiService.fetchUserPosts(userId, 10);
-      if (posts.length === 0) {
-        this.showNoComments(container);
-        return;
-      }
 
       // 通过内容匹配找到当前帖子
       const currentPost = posts.find(p => p.content.trim() === postContent);
@@ -157,20 +160,20 @@ class HotComments {
           return;
       }
 
-      // 获取评论
       const comments = await this.apiService.fetchPostComments(currentPost.id, 20);
 
       // 隐藏加载动画
       loadingElement.style.display = 'none';
 
-      if (comments.length > 0) {
+      if (comments && comments.length > 0) {
         this.renderComments(listElement, comments);
       } else {
+        // 没有评论，显示提示信息
         this.showNoComments(container);
       }
-
     } catch (error) {
       console.error('加载热评时出错:', error);
+      // 出错时显示错误信息
       this.showError(container);
     }
   }
@@ -214,13 +217,19 @@ class HotComments {
   // 显示无评论状态
   showNoComments(container) {
     const loadingElement = container.querySelector('.hot-comments-loading');
-    loadingElement.innerHTML = '<span class="no-comments">暂无热评</span>';
+    if (loadingElement) {
+      loadingElement.innerHTML = '<span class="no-comments">暂无热评</span>';
+      loadingElement.style.display = 'block';
+    }
   }
 
   // 显示错误状态
   showError(container) {
     const loadingElement = container.querySelector('.hot-comments-loading');
-    loadingElement.innerHTML = '<span class="error-message">加载失败</span>';
+    if (loadingElement) {
+      loadingElement.innerHTML = '<span class="error-message">加载失败</span>';
+      loadingElement.style.display = 'block';
+    }
   }
 
   // 销毁
