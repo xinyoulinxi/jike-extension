@@ -78,7 +78,7 @@ class HotComments {
       }
 
       // 获取帖子内容
-      const contentElement = postElement.querySelector('.jk-1i93uyw');
+      const contentElement = postElement.querySelector('.jk-1i93uyw, .jk-r803v3');
       const postContent = contentElement ? contentElement.textContent.trim() : '';
 
       if (!postContent) {
@@ -149,6 +149,12 @@ class HotComments {
       const loadingElement = container.querySelector('.hot-comments-loading');
       const listElement = container.querySelector('.hot-comments-list');
       
+      const findPost = (posts, content) => {
+        if (!posts || !content) return null;
+        // 使用 startsWith 以处理"查看更多"的截断情况
+        return posts.find(p => p.content.trim().startsWith(content));
+      };
+      
       const isOnUserPage = window.location.pathname.startsWith('/u/');
       let currentPost = null;
 
@@ -156,24 +162,18 @@ class HotComments {
         // 在用户个人主页，直接获取更多帖子以确保能找到
         console.log('在用户个人主页，尝试获取更多帖子...');
         const posts = await this.apiService.fetchUserPosts(userId, 100);
-        if (posts) {
-            currentPost = posts.find(p => p.content.trim() === postContent);
-        }
+        currentPost = findPost(posts, postContent);
       } else {
         // 在其他页面（如首页feed），先尝试20条
         console.log('尝试获取最近20条帖子...');
         let posts = await this.apiService.fetchUserPosts(userId, 20);
-        if (posts) {
-            currentPost = posts.find(p => p.content.trim() === postContent);
-        }
+        currentPost = findPost(posts, postContent);
 
         // 如果20条里没有，再尝试50条
         if (!currentPost) {
           console.log('最近20条未找到，尝试获取最近50条帖子...');
           posts = await this.apiService.fetchUserPosts(userId, 50);
-          if (posts) {
-              currentPost = posts.find(p => p.content.trim() === postContent);
-          }
+          currentPost = findPost(posts, postContent);
         }
       }
 
