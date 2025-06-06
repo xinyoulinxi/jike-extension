@@ -149,15 +149,38 @@ class HotComments {
       const loadingElement = container.querySelector('.hot-comments-loading');
       const listElement = container.querySelector('.hot-comments-list');
       
-      const posts = await this.apiService.fetchUserPosts(userId, 10);
+      const isOnUserPage = window.location.pathname.startsWith('/u/');
+      let currentPost = null;
 
-      // 通过内容匹配找到当前帖子
-      const currentPost = posts.find(p => p.content.trim() === postContent);
+      if (isOnUserPage) {
+        // 在用户个人主页，直接获取更多帖子以确保能找到
+        console.log('在用户个人主页，尝试获取更多帖子...');
+        const posts = await this.apiService.fetchUserPosts(userId, 100);
+        if (posts) {
+            currentPost = posts.find(p => p.content.trim() === postContent);
+        }
+      } else {
+        // 在其他页面（如首页feed），先尝试20条
+        console.log('尝试获取最近20条帖子...');
+        let posts = await this.apiService.fetchUserPosts(userId, 20);
+        if (posts) {
+            currentPost = posts.find(p => p.content.trim() === postContent);
+        }
+
+        // 如果20条里没有，再尝试50条
+        if (!currentPost) {
+          console.log('最近20条未找到，尝试获取最近50条帖子...');
+          posts = await this.apiService.fetchUserPosts(userId, 50);
+          if (posts) {
+              currentPost = posts.find(p => p.content.trim() === postContent);
+          }
+        }
+      }
 
       if (!currentPost) {
-          console.log('无法在最近帖子中匹配到当前帖子');
-          this.showNoComments(container);
-          return;
+        console.log('无法在用户帖子中匹配到当前帖子');
+        this.showNoComments(container);
+        return;
       }
 
       const comments = await this.apiService.fetchPostComments(currentPost.id, 20);
@@ -183,8 +206,10 @@ class HotComments {
     listElement.innerHTML = comments.map(comment => `
       <div class="hot-comment-item">
         <div class="comment-user">
-          <img class="comment-avatar" src="${comment.user.avatar}" alt="${comment.user.screenName}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmMGYwZjAiLz4KPHBhdGggZD0iTTEyIDEyYzIuMjA5IDAgNC0xLjc5MSA0LTRzLTEuNzkxLTQtNC00LTQgMS43OTEtNCA0IDEuNzkxIDQgNCA0eiIgZmlsbD0iI2NjYyIvPgo8cGF0aCBkPSJNNCAyMGMwLTQgMy42LTggOC04czggNCA4IDgiIGZpbGw9IiNjY2MiLz4KPC9zdmc+'">
-          <span class="comment-username">${comment.user.screenName}</span>
+          <a href="/u/${comment.user.username}" target="_blank">
+            <img class="comment-avatar" src="${comment.user.avatar}" alt="${comment.user.screenName}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmMGYwZjAiLz4KPHBhdGggZD0iTTEyIDEyYzIuMjA5IDAgNC0xLjc5MSA0LTRzLTEuNzkxLTQtNC00LTQgMS43OTEtNCA0IDEuNzkxIDQgNCA0eiIgZmlsbD0iI2NjYyIvPgo8cGF0aCBkPSJNNCAyMGMwLTQgMy42LTggOC04czggNCA4IDgiIGZpbGw9IiNjY2MiLz4KPC9zdmc+'">
+          </a>
+          <a href="/u/${comment.user.username}" target="_blank" class="comment-username">${comment.user.screenName}</a>
           <div class="comment-likes">
             <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg" width="16px" height="16px"><path d="M13.2 2.4c-1.848 0-3.383 3.813-4.526 6.076A.965.965 0 0 1 7.807 9H5.4A2.4 2.4 0 0 0 3 11.4V18a2.4 2.4 0 0 0 2.4 2.4h11.162a3.6 3.6 0 0 0 3.432-2.516l1.82-5.761A2.4 2.4 0 0 0 19.526 9h-3.554c-.732 0-1.215-.764-.984-1.46 1.11-3.336-.03-5.14-1.788-5.14ZM8.1 8.4v12" stroke="currentColor" stroke-width="1.8"></path></svg>
             <span>${comment.likeCount}</span>
@@ -200,6 +225,13 @@ class HotComments {
         }
       </div>
     `).join('');
+
+    listElement.addEventListener('click', (event) => {
+      // 阻止点击事件冒泡到帖子容器
+      if (event.target.closest('.comment-user a')) {
+        event.stopPropagation();
+      }
+    });
   }
 
   // 格式化评论内容
