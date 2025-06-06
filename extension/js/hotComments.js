@@ -9,6 +9,7 @@ class HotComments {
     this.processedPosts = new Set();
     this.observer = null;
     this.settings = { loadCommentsByDefault: true };
+    this.commentCache = new Map();
     this.init();
   }
 
@@ -63,67 +64,95 @@ class HotComments {
     const posts = document.querySelectorAll('.jk-7fx8pr');
     console.log(`发现 ${posts.length} 个帖子`);
     
-    posts.forEach((post, index) => {
-      if (!this.processedPosts.has(post)) {
-        this.processedPosts.add(post);
-        setTimeout(() => this.processPost(post), index * 200); // 分批处理，避免过载
+    posts.forEach((post) => {
+      // 使用 WeakSet 来自动处理从DOM中移除的元素
+      if (this.processedPosts.has(post)) {
+        return;
       }
+      this.processPost(post);
     });
   }
 
-  // 处理单个帖子
   async processPost(postElement) {
-    try {
-      // 检查是否已有热评区域
-      if (postElement.querySelector('.hot-comments-container')) {
+    // 检查是否已经添加了评论区或加载按钮，防止重复处理
+    if (postElement.querySelector('.hot-comments-container, .load-comments-button-wrapper')) {
         return;
-      }
+    }
 
-      // 获取评论数
-      // 使用SVG的path来精确定位评论按钮
-      const commentElement = postElement.querySelector('.jk-dbwa1i:has(svg > path[d^="M20.864"])');
-      const commentCount = commentElement ? parseInt(commentElement.textContent.trim().match(/\d+$/)?.[0] || '0') : 0;
+    const commentElement = postElement.querySelector('.jk-dbwa1i:has(svg > path[d^="M20.864"])');
+    const commentCount = commentElement ? parseInt(commentElement.textContent.trim().match(/\d+$/)?.[0] || '0') : 0;
+    
+    if (commentCount === 0) {
+      return;
+    }
 
-      if (commentCount === 0) {
+    const userLink = postElement.querySelector('a[href*="/u/"]');
+    const contentElement = postElement.querySelector('.jk-1i93uyw, .jk-r803v3');
+    const timeElement = postElement.querySelector('.jk-1pi78hi');
+
+    if (!userLink || !contentElement) return;
+
+    const userId = this.extractUserIdFromHref(userLink.getAttribute('href'));
+    const postContent = contentElement.textContent.trim();
+    const timeString = timeElement ? timeElement.textContent.trim() : null;
+
+    if (!userId || !postContent) return;
+    
+    // 标记该帖子元素已处理
+    this.processedPosts.add(postElement);
+
+    const cacheKey = `${userId}_${postContent.substring(0, 50)}_${timeString || ''}`;
+
+    if (this.commentCache.has(cacheKey)) {
+        console.log(`✅ 缓存命中: ${cacheKey}`);
+        this.renderFromCache(postElement, cacheKey);
         return;
-      }
+    }
 
-      // 获取帖子内容
-      const contentElement = postElement.querySelector('.jk-1i93uyw, .jk-r803v3');
-      const postContent = contentElement ? contentElement.textContent.trim() : '';
+    console.log(`❌ 缓存未命中: ${cacheKey}`);
+    const args = { postElement, userId, postContent, timeString, cacheKey };
 
-      // 获取时间
-      const timeElement = postElement.querySelector('.jk-1pi78hi');
-      const timeString = timeElement ? timeElement.textContent.trim() : null;
+    if (this.settings.loadCommentsByDefault) {
+      const container = this.addHotCommentsContainer(postElement);
+      this.loadAndCacheComments(container, args);
+    } else {
+      this.addLoadCommentsButton(args);
+    }
+  }
 
-      if (!postContent) {
-          console.log('未找到帖子内容，跳过');
-          return;
-      }
-
-      // 获取用户信息
-      const userLink = postElement.querySelector('a[href*="/u/"]');
-      if (!userLink) {
-        console.log('未找到用户链接，跳过该帖子');
+  renderFromCache(postElement, cacheKey) {
+    const cached = this.commentCache.get(cacheKey);
+    const { status, data } = cached;
+    const { userId, postContent, timeString } = data;
+    
+    if (status === 'MANUAL_LOAD') {
+        this.addLoadCommentsButton(data);
         return;
-      }
-      const userHref = userLink.getAttribute('href');
-      const userId = this.extractUserIdFromHref(userHref);
-      if (!userId) {
-        console.log('无法提取用户ID，跳过该帖子');
-        return;
-      }
+    }
 
-      if (this.settings.loadCommentsByDefault) {
-        // 添加热评容器并自动加载
-        this.addHotCommentsContainer(postElement, userId, postContent, timeString);
-      } else {
-        // 只添加加载按钮
-        this.addLoadCommentsButton(postElement, userId, postContent, timeString);
-      }
-      
-    } catch (error) {
-      console.error('处理帖子时出错:', error);
+    const container = this.addHotCommentsContainer(postElement);
+    if (!container) return;
+    
+    const loadingElement = container.querySelector('.hot-comments-loading');
+    loadingElement.style.display = 'none';
+
+    switch (status) {
+        case 'SUCCESS':
+            this.renderComments(container.querySelector('.hot-comments-list'), data.comments);
+            break;
+        case 'NO_COMMENTS':
+            this.showNoComments(container);
+            break;
+        case 'AWAITING_RETRY':
+            this.showRetryForPost(container, {userId, postContent, timeString, cacheKey});
+            break;
+        case 'NOT_FOUND_RETRY':
+            loadingElement.innerHTML = `<span class="no-comments">扩大搜索范围后仍未找到该帖子。</span>`;
+            loadingElement.style.display = 'flex';
+            break;
+        case 'ERROR':
+            this.showError(container, {userId, postContent, timeString, cacheKey});
+            break;
     }
   }
 
@@ -133,11 +162,14 @@ class HotComments {
     return match ? match[1] : null;
   }
 
-  addLoadCommentsButton(postElement, userId, postContent, timeString) {
+  addLoadCommentsButton(args) {
+    const { postElement, cacheKey } = args;
     const actionBar = postElement.querySelector('.jk-7yjp5b');
     if (!actionBar || actionBar.parentNode.querySelector('.load-comments-button-wrapper, .hot-comments-container')) {
         return;
     }
+    
+    this.commentCache.set(cacheKey, { status: 'MANUAL_LOAD', data: args });
 
     const buttonWrapper = document.createElement('div');
     buttonWrapper.className = 'load-comments-button-wrapper';
@@ -151,20 +183,18 @@ class HotComments {
         
         buttonWrapper.remove();
         
-        this.addHotCommentsContainer(postElement, userId, postContent, timeString);
+        const container = this.addHotCommentsContainer(postElement);
+        this.loadAndCacheComments(container, args);
     }, { once: true });
   }
 
   // 添加热评容器
-  addHotCommentsContainer(postElement, userId, postContent, timeString) {
-    // 找到帖子底部的操作栏
+  addHotCommentsContainer(postElement) {
     const actionBar = postElement.querySelector('.jk-7yjp5b');
-    if (!actionBar) {
-      console.log('未找到操作栏，跳过该帖子');
-      return;
+    if (!actionBar || postElement.querySelector('.hot-comments-container')) {
+      return postElement.querySelector('.hot-comments-container');
     }
 
-    // 创建热评容器
     const hotCommentsContainer = document.createElement('div');
     hotCommentsContainer.className = 'hot-comments-container';
     hotCommentsContainer.innerHTML = `
@@ -178,11 +208,8 @@ class HotComments {
       <div class="hot-comments-list"></div>
     `;
 
-    // 插入到操作栏之后
     actionBar.parentNode.insertBefore(hotCommentsContainer, actionBar.nextSibling);
-
-    // 异步加载热评
-    this.loadHotComments(hotCommentsContainer, userId, postContent, timeString);
+    return hotCommentsContainer;
   }
 
   parseDomTime(timeString) {
@@ -246,7 +273,8 @@ class HotComments {
   }
 
   // 加载热评
-  async loadHotComments(container, userId, postContent, timeString, isRetry = false) {
+  async loadAndCacheComments(container, args, isRetry = false) {
+    const { userId, postContent, timeString, cacheKey } = args;
     try {
       const loadingElement = container.querySelector('.hot-comments-loading');
       const listElement = container.querySelector('.hot-comments-list');
@@ -313,30 +341,30 @@ class HotComments {
 
       if (!currentPost) {
         if (isRetry) {
+          this.commentCache.set(cacheKey, { status: 'NOT_FOUND_RETRY', data: args });
           loadingElement.innerHTML = `<span class="no-comments">扩大搜索范围后仍未找到该帖子。</span>`;
           loadingElement.style.display = 'flex';
         } else {
-          console.log('无法在用户帖子中匹配到当前帖子, 显示重试按钮');
-          this.showRetryForPost(container, userId, postContent, timeString);
+          this.commentCache.set(cacheKey, { status: 'AWAITING_RETRY', data: args });
+          this.showRetryForPost(container, args);
         }
         return;
       }
 
       const comments = await this.apiService.fetchPostComments(currentPost.id, currentPost.type, 20);
-
-      // 隐藏加载动画
       loadingElement.style.display = 'none';
 
       if (comments && comments.length > 0) {
+        this.commentCache.set(cacheKey, { status: 'SUCCESS', data: { ...args, comments }});
         this.renderComments(listElement, comments);
       } else {
-        // 没有评论，显示提示信息
+        this.commentCache.set(cacheKey, { status: 'NO_COMMENTS', data: args });
         this.showNoComments(container);
       }
     } catch (error) {
       console.error('加载热评时出错:', error);
-      // 出错时显示错误信息
-      this.showError(container, userId, postContent, timeString);
+      this.commentCache.set(cacheKey, { status: 'ERROR', data: args });
+      this.showError(container, args);
     }
   }
 
@@ -444,7 +472,7 @@ class HotComments {
     }
   }
 
-  showRetryForPost(container, userId, postContent, timeString) {
+  showRetryForPost(container, args) {
     const loadingElement = container.querySelector('.hot-comments-loading');
     if (loadingElement) {
         loadingElement.innerHTML = `
@@ -464,13 +492,13 @@ class HotComments {
               <span>正在加载评论...</span>
             `;
             
-            this.loadHotComments(container, userId, postContent, timeString, true);
+            this.loadAndCacheComments(container, args, true);
         }, { once: true });
     }
   }
 
   // 显示错误状态
-  showError(container, userId, postContent, timeString) {
+  showError(container, args) {
     const loadingElement = container.querySelector('.hot-comments-loading');
     if (loadingElement) {
       loadingElement.innerHTML = `
@@ -490,7 +518,7 @@ class HotComments {
           <span>正在加载评论...</span>
         `;
         
-        this.loadHotComments(container, userId, postContent, timeString);
+        this.loadAndCacheComments(container, args);
       }, { once: true });
     }
   }
