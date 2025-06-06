@@ -182,7 +182,7 @@ class HotComments {
   }
 
   // 加载热评
-  async loadHotComments(container, userId, postContent) {
+  async loadHotComments(container, userId, postContent, isRetry = false) {
     try {
       const loadingElement = container.querySelector('.hot-comments-loading');
       const listElement = container.querySelector('.hot-comments-list');
@@ -196,7 +196,11 @@ class HotComments {
       const isOnUserPage = window.location.pathname.startsWith('/u/');
       let currentPost = null;
 
-      if (isOnUserPage) {
+      if (isRetry) {
+        console.log('重试: 尝试获取最近100条帖子...');
+        const posts = await this.apiService.fetchUserPosts(userId, 100);
+        currentPost = findPost(posts, postContent);
+      } else if (isOnUserPage) {
         // 在用户个人主页，直接获取更多帖子以确保能找到
         console.log('在用户个人主页，尝试获取更多帖子...');
         const posts = await this.apiService.fetchUserPosts(userId, 100);
@@ -216,8 +220,13 @@ class HotComments {
       }
 
       if (!currentPost) {
-        console.log('无法在用户帖子中匹配到当前帖子');
-        this.showNoComments(container);
+        if (isRetry) {
+          loadingElement.innerHTML = `<span class="no-comments">扩大搜索范围后仍未找到该帖子。</span>`;
+          loadingElement.style.display = 'flex';
+        } else {
+          console.log('无法在用户帖子中匹配到当前帖子, 显示重试按钮');
+          this.showRetryForPost(container, userId, postContent);
+        }
         return;
       }
 
@@ -293,6 +302,31 @@ class HotComments {
     if (loadingElement) {
       loadingElement.innerHTML = '<span class="no-comments">暂无热评</span>';
       loadingElement.style.display = 'flex';
+    }
+  }
+
+  showRetryForPost(container, userId, postContent) {
+    const loadingElement = container.querySelector('.hot-comments-loading');
+    if (loadingElement) {
+        loadingElement.innerHTML = `
+          <div class="error-wrapper">
+            <span class="error-message">未能匹配到帖子</span>
+            <button class="retry-button">扩大搜索 (100篇)</button>
+          </div>
+        `;
+        loadingElement.style.display = 'flex';
+        
+        loadingElement.querySelector('.retry-button').addEventListener('click', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            
+            loadingElement.innerHTML = `
+              <div class="loading-spinner"></div>
+              <span>正在加载评论...</span>
+            `;
+            
+            this.loadHotComments(container, userId, postContent, true);
+        }, { once: true });
     }
   }
 
