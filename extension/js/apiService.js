@@ -388,20 +388,12 @@ class ApiService {
       console.log('用户帖子原始数据:', data);
 
       if (data && data.success && data.data) {
-        // 计算一周前的时间
-        const oneWeekAgo = new Date();
-        oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
-        
         const posts = data.data
-          .filter(post => {
-            // 只保留最近一周的帖子
-            const postDate = new Date(post.createdAt);
-            return postDate >= oneWeekAgo;
-          })
           .slice(0, limit)
           .map(post => {
             // 格式化时间
             const formatTime = (timeStr) => {
+              if (!timeStr) return '未知时间';
               const date = new Date(timeStr);
               const now = new Date();
               const diff = now - date;
@@ -419,8 +411,8 @@ class ApiService {
               id: post.id,
               content: post.content || '', // 不截断内容
               pictures: post.pictures || [],
-              createdAt: post.createdAt,
-              timeAgo: formatTime(post.createdAt),
+              createdAt: post.actionTime,
+              timeAgo: formatTime(post.actionTime),
               likeCount: post.likeCount || 0,
               commentCount: post.commentCount || 0,
               repostCount: post.repostCount || 0,
@@ -436,7 +428,7 @@ class ApiService {
             };
           });
         
-        console.log('解析后的用户帖子(最近一周):', posts);
+        console.log('解析后的用户帖子:', posts);
         return posts;
       }
 

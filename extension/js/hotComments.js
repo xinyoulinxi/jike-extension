@@ -92,6 +92,10 @@ class HotComments {
       const contentElement = postElement.querySelector('.jk-1i93uyw, .jk-r803v3');
       const postContent = contentElement ? contentElement.textContent.trim() : '';
 
+      // 获取时间
+      const timeElement = postElement.querySelector('.jk-1pi78hi');
+      const timeString = timeElement ? timeElement.textContent.trim() : null;
+
       if (!postContent) {
           console.log('未找到帖子内容，跳过');
           return;
@@ -112,10 +116,10 @@ class HotComments {
 
       if (this.settings.loadCommentsByDefault) {
         // 添加热评容器并自动加载
-        this.addHotCommentsContainer(postElement, userId, postContent);
+        this.addHotCommentsContainer(postElement, userId, postContent, timeString);
       } else {
         // 只添加加载按钮
-        this.addLoadCommentsButton(postElement, userId, postContent);
+        this.addLoadCommentsButton(postElement, userId, postContent, timeString);
       }
       
     } catch (error) {
@@ -129,7 +133,7 @@ class HotComments {
     return match ? match[1] : null;
   }
 
-  addLoadCommentsButton(postElement, userId, postContent) {
+  addLoadCommentsButton(postElement, userId, postContent, timeString) {
     const actionBar = postElement.querySelector('.jk-7yjp5b');
     if (!actionBar || actionBar.parentNode.querySelector('.load-comments-button-wrapper, .hot-comments-container')) {
         return;
@@ -147,12 +151,12 @@ class HotComments {
         
         buttonWrapper.remove();
         
-        this.addHotCommentsContainer(postElement, userId, postContent);
+        this.addHotCommentsContainer(postElement, userId, postContent, timeString);
     }, { once: true });
   }
 
   // 添加热评容器
-  addHotCommentsContainer(postElement, userId, postContent) {
+  addHotCommentsContainer(postElement, userId, postContent, timeString) {
     // 找到帖子底部的操作栏
     const actionBar = postElement.querySelector('.jk-7yjp5b');
     if (!actionBar) {
@@ -178,19 +182,107 @@ class HotComments {
     actionBar.parentNode.insertBefore(hotCommentsContainer, actionBar.nextSibling);
 
     // 异步加载热评
-    this.loadHotComments(hotCommentsContainer, userId, postContent);
+    this.loadHotComments(hotCommentsContainer, userId, postContent, timeString);
+  }
+
+  parseDomTime(timeString) {
+    if (!timeString) return null;
+
+    const now = new Date();
+    let startDate, endDate;
+
+    // 格式: 5分钟前, 1小时前
+    const relativeMatch = timeString.match(/(\d+)\s*(分钟|小时)前/);
+    if (relativeMatch) {
+      const value = parseInt(relativeMatch[1]);
+      const unit = relativeMatch[2];
+      
+      if (unit === '分钟') {
+        startDate = new Date(now.getTime() - (value + 1) * 60 * 1000);
+        endDate = new Date(now.getTime() - value * 60 * 1000);
+      } else { // 小时
+        startDate = new Date(now.getTime() - (value + 1) * 3600 * 1000);
+        endDate = new Date(now.getTime() - value * 3600 * 1000);
+      }
+      return { startDate, endDate };
+    }
+
+    // 格式: 刚刚
+    if (timeString === '刚刚') {
+      startDate = new Date(now.getTime() - 5 * 60 * 1000); // 5分钟内
+      endDate = now;
+      return { startDate, endDate };
+    }
+
+    // 格式: 昨天 14:30
+    const yesterdayMatch = timeString.match(/昨天\s*(\d{1,2}):(\d{1,2})/);
+    if (yesterdayMatch) {
+      startDate = new Date();
+      startDate.setDate(startDate.getDate() - 1);
+      startDate.setHours(parseInt(yesterdayMatch[1]), parseInt(yesterdayMatch[2]), 0, 0);
+      endDate = new Date(startDate.getTime() + 60 * 1000 - 1);
+      return { startDate, endDate };
+    }
+    
+    // 格式: 05/21
+    const monthDayMatch = timeString.match(/^(\d{1,2})\/(\d{1,2})$/);
+    if (monthDayMatch) {
+      const month = parseInt(monthDayMatch[1]) - 1;
+      const day = parseInt(monthDayMatch[2]);
+      
+      startDate = new Date(now.getFullYear(), month, day, 0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), month, day, 23, 59, 59, 999);
+      
+      if (startDate > now) {
+          startDate.setFullYear(startDate.getFullYear() - 1);
+          endDate.setFullYear(endDate.getFullYear() - 1);
+      }
+      
+      return { startDate, endDate };
+    }
+
+    console.warn('无法解析的时间格式:', timeString);
+    return null;
   }
 
   // 加载热评
-  async loadHotComments(container, userId, postContent, isRetry = false) {
+  async loadHotComments(container, userId, postContent, timeString, isRetry = false) {
     try {
       const loadingElement = container.querySelector('.hot-comments-loading');
       const listElement = container.querySelector('.hot-comments-list');
       
-      const findPost = (posts, content) => {
+      const findPost = (posts, content, timeStr) => {
         if (!posts || !content) return null;
-        // 使用 startsWith 以处理"查看更多"的截断情况
-        return posts.find(p => p.content.trim().startsWith(content));
+        
+        const normalizedDomContent = content.replace(/\s/g, '');
+        const timeRange = this.parseDomTime(timeStr);
+
+        if (timeRange) {
+            const candidatePosts = posts.filter(p => {
+                const postDate = new Date(p.createdAt);
+                return postDate >= timeRange.startDate && postDate <= timeRange.endDate;
+            });
+
+            if (candidatePosts.length === 1) {
+                console.log('通过时间戳精准匹配成功');
+                return candidatePosts[0];
+            }
+            if (candidatePosts.length > 1) {
+                console.log('时间戳匹配到多个结果，使用内容进行二次匹配');
+                return candidatePosts.find(p => {
+                    if (!p.content) return false;
+                    const normalizedApiContent = p.content.replace(/\s/g, '');
+                    return normalizedApiContent.startsWith(normalizedDomContent);
+                }) || candidatePosts[0];
+            }
+        }
+
+        console.log('时间戳匹配失败或无法解析，回退到内容匹配');
+        return posts.find(p => {
+            if (!p.content) return false;
+            const normalizedApiContent = p.content.replace(/\s/g, '');
+            return normalizedApiContent.startsWith(normalizedDomContent);
+        });
       };
       
       const isOnUserPage = window.location.pathname.startsWith('/u/');
@@ -199,23 +291,23 @@ class HotComments {
       if (isRetry) {
         console.log('重试: 尝试获取最近100条帖子...');
         const posts = await this.apiService.fetchUserPosts(userId, 100);
-        currentPost = findPost(posts, postContent);
+        currentPost = findPost(posts, postContent, timeString);
       } else if (isOnUserPage) {
         // 在用户个人主页，直接获取更多帖子以确保能找到
         console.log('在用户个人主页，尝试获取更多帖子...');
         const posts = await this.apiService.fetchUserPosts(userId, 100);
-        currentPost = findPost(posts, postContent);
+        currentPost = findPost(posts, postContent, timeString);
       } else {
         // 在其他页面（如首页feed），先尝试20条
         console.log('尝试获取最近20条帖子...');
         let posts = await this.apiService.fetchUserPosts(userId, 20);
-        currentPost = findPost(posts, postContent);
+        currentPost = findPost(posts, postContent, timeString);
 
         // 如果20条里没有，再尝试50条
         if (!currentPost) {
           console.log('最近20条未找到，尝试获取最近50条帖子...');
           posts = await this.apiService.fetchUserPosts(userId, 50);
-          currentPost = findPost(posts, postContent);
+          currentPost = findPost(posts, postContent, timeString);
         }
       }
 
@@ -225,7 +317,7 @@ class HotComments {
           loadingElement.style.display = 'flex';
         } else {
           console.log('无法在用户帖子中匹配到当前帖子, 显示重试按钮');
-          this.showRetryForPost(container, userId, postContent);
+          this.showRetryForPost(container, userId, postContent, timeString);
         }
         return;
       }
@@ -244,7 +336,7 @@ class HotComments {
     } catch (error) {
       console.error('加载热评时出错:', error);
       // 出错时显示错误信息
-      this.showError(container, userId, postContent);
+      this.showError(container, userId, postContent, timeString);
     }
   }
 
@@ -305,7 +397,7 @@ class HotComments {
     }
   }
 
-  showRetryForPost(container, userId, postContent) {
+  showRetryForPost(container, userId, postContent, timeString) {
     const loadingElement = container.querySelector('.hot-comments-loading');
     if (loadingElement) {
         loadingElement.innerHTML = `
@@ -325,13 +417,13 @@ class HotComments {
               <span>正在加载评论...</span>
             `;
             
-            this.loadHotComments(container, userId, postContent, true);
+            this.loadHotComments(container, userId, postContent, timeString, true);
         }, { once: true });
     }
   }
 
   // 显示错误状态
-  showError(container, userId, postContent) {
+  showError(container, userId, postContent, timeString) {
     const loadingElement = container.querySelector('.hot-comments-loading');
     if (loadingElement) {
       loadingElement.innerHTML = `
@@ -351,7 +443,7 @@ class HotComments {
           <span>正在加载评论...</span>
         `;
         
-        this.loadHotComments(container, userId, postContent);
+        this.loadHotComments(container, userId, postContent, timeString);
       }, { once: true });
     }
   }
