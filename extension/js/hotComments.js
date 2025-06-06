@@ -10,6 +10,7 @@ class HotComments {
     this.observer = null;
     this.settings = { loadCommentsByDefault: true };
     this.commentCache = new Map();
+    this.boundHandleCommentClick = this.handleCommentClick.bind(this);
     this.init();
   }
 
@@ -79,29 +80,26 @@ class HotComments {
         return;
     }
 
-    const commentElement = postElement.querySelector('.jk-dbwa1i:has(svg > path[d^="M20.864"])');
-    const commentCount = commentElement ? parseInt(commentElement.textContent.trim().match(/\d+$/)?.[0] || '0') : 0;
-    
-    if (commentCount === 0) {
-      return;
-    }
-
     const userLink = postElement.querySelector('a[href*="/u/"]');
     const contentElement = postElement.querySelector('.jk-1i93uyw, .jk-r803v3');
     const timeElement = postElement.querySelector('.jk-1pi78hi');
 
-    if (!userLink || !contentElement) return;
+    // A post must have a user and a time. Content is optional (e.g. image-only posts).
+    if (!userLink || !timeElement) {
+      return;
+    }
 
     const userId = this.extractUserIdFromHref(userLink.getAttribute('href'));
-    const postContent = contentElement.textContent.trim();
-    const timeString = timeElement ? timeElement.textContent.trim() : null;
+    const postContent = contentElement ? contentElement.textContent.trim() : '';
+    const timeString = timeElement.textContent.trim();
 
-    if (!userId || !postContent) return;
+    if (!userId) return;
     
     // 标记该帖子元素已处理
     this.processedPosts.add(postElement);
 
-    const cacheKey = `${userId}_${postContent.substring(0, 50)}_${timeString || ''}`;
+    const cacheKeyContent = postContent || '[media_post]';
+    const cacheKey = `${userId}_${cacheKeyContent.substring(0, 50)}_${timeString || ''}`;
 
     if (this.commentCache.has(cacheKey)) {
         console.log(`✅ 缓存命中: ${cacheKey}`);
@@ -123,7 +121,6 @@ class HotComments {
   renderFromCache(postElement, cacheKey) {
     const cached = this.commentCache.get(cacheKey);
     const { status, data } = cached;
-    const { userId, postContent, timeString } = data;
     
     if (status === 'MANUAL_LOAD') {
         this.addLoadCommentsButton(data);
@@ -138,20 +135,23 @@ class HotComments {
 
     switch (status) {
         case 'SUCCESS':
-            this.renderComments(container.querySelector('.hot-comments-list'), data.comments);
+            const topComments = data.comments
+              .sort((a, b) => b.likeCount - a.likeCount)
+              .slice(0, 2);
+            this.renderComments(container.querySelector('.hot-comments-list'), topComments);
             break;
         case 'NO_COMMENTS':
             this.showNoComments(container);
             break;
         case 'AWAITING_RETRY':
-            this.showRetryForPost(container, {userId, postContent, timeString, cacheKey});
+            this.showRetryForPost(container, data);
             break;
         case 'NOT_FOUND_RETRY':
             loadingElement.innerHTML = `<span class="no-comments">扩大搜索范围后仍未找到该帖子。</span>`;
             loadingElement.style.display = 'flex';
             break;
         case 'ERROR':
-            this.showError(container, {userId, postContent, timeString, cacheKey});
+            this.showError(container, data);
             break;
     }
   }
@@ -209,6 +209,11 @@ class HotComments {
     `;
 
     actionBar.parentNode.insertBefore(hotCommentsContainer, actionBar.nextSibling);
+    
+    // Add the event listener once, when the container is created.
+    const listElement = hotCommentsContainer.querySelector('.hot-comments-list');
+    listElement.addEventListener('click', this.boundHandleCommentClick);
+
     return hotCommentsContainer;
   }
 
@@ -280,7 +285,7 @@ class HotComments {
       const listElement = container.querySelector('.hot-comments-list');
       
       const findPost = (posts, content, timeStr) => {
-        if (!posts || !content) return null;
+        if (!posts) return null;
         
         const normalizedDomContent = content.replace(/\s/g, '');
         const timeRange = this.parseDomTime(timeStr);
@@ -297,6 +302,21 @@ class HotComments {
             }
             if (candidatePosts.length > 1) {
                 console.log('时间戳匹配到多个结果，使用内容进行二次匹配');
+                
+                const isDomContentEmojiLike = /^(\[.+?\])+$/.test(normalizedDomContent);
+
+                if (!normalizedDomContent) {
+                    console.log('DOM内容为空，尝试匹配无文字内容的帖子');
+                    return candidatePosts.find(p => !p.content || p.content.trim() === '') || candidatePosts[0];
+                } 
+                
+                if (isDomContentEmojiLike) {
+                    console.log('DOM内容为表情符号，尝试匹配仅含表情的帖子');
+                    // This regex checks if the string consists of one or more emoji characters.
+                    const emojiRegex = /^(?:[\u2700-\u27bf]|(?:\ud83c[\udde6-\uddff]){2}|[\ud800-\udbff][\udc00-\udfff]|[\u0023-\u0039]\ufe0f?\u20e3|\u3299|\u3297|\u303d|\u3030|\u24c2|\ud83c[\udd70-\udd71]|\ud83c[\udd7e-\udd7f]|\ud83c\udd8e|\ud83c[\udd91-\udd9a]|\ud83c[\udde6-\uddff]|\ud83c[\ude01-\ude02]|\ud83c\ude1a|\ud83c\ude2f|\ud83c[\ude32-\ude3a]|\ud83c[\ude50-\ude51]|\u203c|\u2049|[\u25aa-\u25ab]|\u25b6|\u25c0|[\u25fb-\u25fe]|\u00a9|\u00ae|\u2122|\u2139|\ud83c\udc04|[\u2600-\u26FF]|\u2b05|\u2b06|\u2b07|\u2b1b|\u2b1c|\u2b50|\u2b55|\u2ce9|\u2cf1|\u2d30-\u2d67|\u2e00-\u2e52|\u3000-\u303f|\u3200-\u32ff|\ud83c[\udc00-\udfff]|\ud83d[\udc00-\udfff]|\ud83e[\udc00-\udfff])+$/u;
+                    return candidatePosts.find(p => p.content && emojiRegex.test(p.content.replace(/\s/g, ''))) || candidatePosts[0];
+                }
+
                 return candidatePosts.find(p => {
                     if (!p.content) return false;
                     const normalizedApiContent = p.content.replace(/\s/g, '');
@@ -306,6 +326,10 @@ class HotComments {
         }
 
         console.log('时间戳匹配失败或无法解析，回退到内容匹配');
+        if (!normalizedDomContent) {
+            console.warn('无文本内容且时间戳匹配失败，无法可靠地定位帖子。');
+            return null;
+        }
         return posts.find(p => {
             if (!p.content) return false;
             const normalizedApiContent = p.content.replace(/\s/g, '');
@@ -356,7 +380,8 @@ class HotComments {
 
       if (comments && comments.length > 0) {
         this.commentCache.set(cacheKey, { status: 'SUCCESS', data: { ...args, comments }});
-        this.renderComments(listElement, comments);
+        const topComments = comments.sort((a, b) => b.likeCount - a.likeCount).slice(0, 2);
+        this.renderComments(listElement, topComments);
       } else {
         this.commentCache.set(cacheKey, { status: 'NO_COMMENTS', data: args });
         this.showNoComments(container);
@@ -370,6 +395,14 @@ class HotComments {
 
   // 渲染评论
   renderComments(listElement, comments) {
+    if (!comments || comments.length === 0) {
+      const container = listElement.closest('.hot-comments-container');
+      if (container) {
+        container.remove();
+      }
+      return;
+    }
+
     listElement.innerHTML = comments.map(comment => {
       const likedClass = comment.liked ? 'liked' : '';
       return `
@@ -391,20 +424,19 @@ class HotComments {
         <div class="comment-content">${this.formatCommentContent(comment.content)}</div>
         ${comment.pictures && comment.pictures.length > 0 ? 
           `<div class="comment-images">
-            ${comment.pictures.slice(0, 3).map(pic => 
-              `<img class="comment-image" src="${pic.thumbnailUrl || pic.picUrl}" alt="评论图片">`
-            ).join('')}
+            ${comment.pictures.slice(0, 3).map(pic => `
+              <a href="${pic.picUrl}" target="_blank" class="comment-image-link">
+                <img class="comment-image" src="${pic.thumbnailUrl || pic.picUrl}" alt="评论图片">
+              </a>
+            `).join('')}
           </div>` : ''
         }
       </div>
     `}).join('');
-
-    listElement.removeEventListener('click', this.handleCommentClick);
-    this.boundHandleCommentClick = this.handleCommentClick.bind(this);
-    listElement.addEventListener('click', this.boundHandleCommentClick);
   }
 
   handleCommentClick(event) {
+    // 阻止链接跳转和预览
     if (event.target.closest('.comment-user a')) {
         event.stopPropagation();
         return;
@@ -414,7 +446,46 @@ class HotComments {
     if (likeButton) {
         event.stopPropagation();
         this.handleLike(likeButton);
+        return;
     }
+    
+    const imageLink = event.target.closest('.comment-image-link');
+    if (imageLink) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.showLightbox(imageLink.href);
+    }
+  }
+
+  showLightbox(src) {
+    if (document.querySelector('.jike-plus-lightbox')) {
+      return;
+    }
+
+    const lightbox = document.createElement('div');
+    lightbox.className = 'jike-plus-lightbox';
+    lightbox.innerHTML = `
+      <div class="lightbox-content">
+        <img src="${src}" alt="预览图片">
+        <div class="lightbox-spinner"></div>
+      </div>
+    `;
+    document.body.appendChild(lightbox);
+
+    const img = lightbox.querySelector('img');
+    const spinner = lightbox.querySelector('.lightbox-spinner');
+    
+    img.onload = () => {
+        spinner.style.display = 'none';
+        img.style.opacity = '1';
+    };
+
+    lightbox.addEventListener('click', () => {
+      lightbox.classList.add('lightbox-fadeout');
+      setTimeout(() => {
+        lightbox.remove();
+      }, 300);
+    });
   }
 
   async handleLike(likeButton) {
@@ -465,10 +536,8 @@ class HotComments {
 
   // 显示无评论状态
   showNoComments(container) {
-    const loadingElement = container.querySelector('.hot-comments-loading');
-    if (loadingElement) {
-      loadingElement.innerHTML = '<span class="no-comments">暂无热评</span>';
-      loadingElement.style.display = 'flex';
+    if (container) {
+      container.remove();
     }
   }
 
