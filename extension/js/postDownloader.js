@@ -1,0 +1,1628 @@
+/**
+ * 用户帖子下载器
+ * 负责下载用户的帖子并生成markdown文件
+ */
+
+// 简化的ZIP实现，用于创建zip文件
+class SimpleZip {
+  constructor() {
+    this.files = [];
+  }
+
+  file(name, content) {
+    this.files.push({ name, content });
+  }
+
+  async generateAsync(options) {
+    const entries = [];
+    let offset = 0;
+    const now = new Date();
+    
+    // 处理每个文件
+    for (const file of this.files) {
+      let fileData;
+      if (typeof file.content === 'string') {
+        fileData = new TextEncoder().encode(file.content);
+      } else if (file.content instanceof Blob) {
+        fileData = new Uint8Array(await file.content.arrayBuffer());
+      } else {
+        fileData = new Uint8Array(file.content);
+      }
+      
+      const fileName = new TextEncoder().encode(file.name);
+      const fileNameLength = fileName.length;
+      
+      // 生成DOS时间和日期
+      const dosTime = this.toDosTime(now);
+      const dosDate = this.toDosDate(now);
+      
+      // Local file header
+      const localHeader = new Uint8Array(30 + fileNameLength);
+      const view = new DataView(localHeader.buffer);
+      
+      // Local file header signature
+      view.setUint32(0, 0x04034b50, true);
+      // Version needed to extract
+      view.setUint16(4, 20, true);
+      // General purpose bit flag
+      view.setUint16(6, 0, true);
+      // Compression method (0 = no compression)
+      view.setUint16(8, 0, true);
+      // Last mod file time
+      view.setUint16(10, dosTime, true);
+      // Last mod file date
+      view.setUint16(12, dosDate, true);
+      // CRC-32
+      view.setUint32(14, this.crc32(fileData), true);
+      // Compressed size
+      view.setUint32(18, fileData.length, true);
+      // Uncompressed size
+      view.setUint32(22, fileData.length, true);
+      // File name length
+      view.setUint16(26, fileNameLength, true);
+      // Extra field length
+      view.setUint16(28, 0, true);
+      
+      // File name
+      localHeader.set(fileName, 30);
+      
+      entries.push({
+        localHeader,
+        fileData,
+        fileName,
+        fileNameLength,
+        compressedSize: fileData.length,
+        uncompressedSize: fileData.length,
+        crc32: this.crc32(fileData),
+        offset,
+        dosTime,
+        dosDate
+      });
+      
+      offset += localHeader.length + fileData.length;
+    }
+    
+    // Central directory
+    const centralDirEntries = [];
+    let centralDirSize = 0;
+    
+    for (const entry of entries) {
+      const centralHeader = new Uint8Array(46 + entry.fileNameLength);
+      const view = new DataView(centralHeader.buffer);
+      
+      // Central directory file header signature
+      view.setUint32(0, 0x02014b50, true);
+      // Version made by
+      view.setUint16(4, 20, true);
+      // Version needed to extract
+      view.setUint16(6, 20, true);
+      // General purpose bit flag
+      view.setUint16(8, 0, true);
+      // Compression method
+      view.setUint16(10, 0, true);
+      // Last mod file time
+      view.setUint16(12, entry.dosTime, true);
+      // Last mod file date
+      view.setUint16(14, entry.dosDate, true);
+      // CRC-32
+      view.setUint32(16, entry.crc32, true);
+      // Compressed size
+      view.setUint32(20, entry.compressedSize, true);
+      // Uncompressed size
+      view.setUint32(24, entry.uncompressedSize, true);
+      // File name length
+      view.setUint16(28, entry.fileNameLength, true);
+      // Extra field length
+      view.setUint16(30, 0, true);
+      // File comment length
+      view.setUint16(32, 0, true);
+      // Disk number start
+      view.setUint16(34, 0, true);
+      // Internal file attributes
+      view.setUint16(36, 0, true);
+      // External file attributes
+      view.setUint32(38, 0, true);
+      // Relative offset of local header
+      view.setUint32(42, entry.offset, true);
+      
+      // File name
+      centralHeader.set(entry.fileName, 46);
+      
+      centralDirEntries.push(centralHeader);
+      centralDirSize += centralHeader.length;
+    }
+    
+    // End of central directory record
+    const endOfCentralDir = new Uint8Array(22);
+    const endView = new DataView(endOfCentralDir.buffer);
+    
+    // End of central dir signature
+    endView.setUint32(0, 0x06054b50, true);
+    // Number of this disk
+    endView.setUint16(4, 0, true);
+    // Number of the disk with start of central directory
+    endView.setUint16(6, 0, true);
+    // Total number of entries in central directory on this disk
+    endView.setUint16(8, entries.length, true);
+    // Total number of entries in central directory
+    endView.setUint16(10, entries.length, true);
+    // Size of central directory
+    endView.setUint32(12, centralDirSize, true);
+    // Offset of start of central directory
+    endView.setUint32(16, offset, true);
+    // ZIP file comment length
+    endView.setUint16(20, 0, true);
+    
+    // Combine all parts
+    const parts = [];
+    
+    // Add all local file headers and data
+    for (const entry of entries) {
+      parts.push(entry.localHeader);
+      parts.push(entry.fileData);
+    }
+    
+    // Add central directory
+    for (const centralHeader of centralDirEntries) {
+      parts.push(centralHeader);
+    }
+    
+    // Add end of central directory
+    parts.push(endOfCentralDir);
+    
+    return new Blob(parts, { type: 'application/zip' });
+  }
+  
+  // 转换为DOS时间格式
+  toDosTime(date) {
+    const hours = date.getHours();
+    const minutes = date.getMinutes();
+    const seconds = Math.floor(date.getSeconds() / 2);
+    return (hours << 11) | (minutes << 5) | seconds;
+  }
+  
+  // 转换为DOS日期格式
+  toDosDate(date) {
+    const year = date.getFullYear() - 1980;
+    const month = date.getMonth() + 1;
+    const day = date.getDate();
+    return (year << 9) | (month << 5) | day;
+  }
+  
+  // CRC-32 计算
+  crc32(data) {
+    const table = this.makeCRCTable();
+    let crc = 0 ^ (-1);
+    
+    for (let i = 0; i < data.length; i++) {
+      crc = (crc >>> 8) ^ table[(crc ^ data[i]) & 0xFF];
+    }
+    
+    return (crc ^ (-1)) >>> 0;
+  }
+  
+  makeCRCTable() {
+    if (this._crcTable) return this._crcTable;
+    
+    const table = [];
+    for (let n = 0; n < 256; n++) {
+      let c = n;
+      for (let k = 0; k < 8; k++) {
+        c = ((c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1));
+      }
+      table[n] = c;
+    }
+    
+    this._crcTable = table;
+    return table;
+  }
+}
+
+class PostDownloader {
+  constructor() {
+    this.apiService = new ApiService();
+    this.isDownloading = false;
+    this.progressCallback = null;
+    this.downloadSettings = {
+      downloadImages: true, // 默认下载图片，可以通过设置修改
+      useGraphQL: true, // 是否使用GraphQL API
+      generateHTML: true // 是否生成HTML版本
+    };
+    
+    // 统计信息
+    this.stats = {
+      totalPosts: 0,
+      totalLikes: 0,
+      totalComments: 0,
+      totalReposts: 0,
+      totalShares: 0,
+      totalImages: 0,
+      originalPosts: 0,
+      reposts: 0
+    };
+  }
+
+  // 重置统计信息
+  resetStats() {
+    this.stats = {
+      totalPosts: 0,
+      totalLikes: 0,
+      totalComments: 0,
+      totalReposts: 0,
+      totalShares: 0,
+      totalImages: 0,
+      originalPosts: 0,
+      reposts: 0
+    };
+  }
+
+  // 更新统计信息
+  updateStats(posts) {
+    this.stats.totalPosts = posts.length;
+    
+    for (const post of posts) {
+      this.stats.totalLikes += post.likeCount || 0;
+      this.stats.totalComments += post.commentCount || 0;
+      this.stats.totalReposts += post.repostCount || 0;
+      this.stats.totalShares += post.shareCount || 0;
+      this.stats.totalImages += (post.pictures?.length || 0);
+      
+      if (post.type === 'REPOST') {
+        this.stats.reposts++;
+      } else {
+        this.stats.originalPosts++;
+      }
+    }
+  }
+
+  // 加载下载设置
+  async loadSettings() {
+    return new Promise((resolve, reject) => {
+      console.log('🔧 开始获取Chrome存储设置');
+      
+      // 添加超时机制
+      const timeout = setTimeout(() => {
+        console.warn('⏰ Chrome存储访问超时，使用默认设置');
+        this.downloadSettings.downloadImages = true;
+        this.downloadSettings.useGraphQL = true;
+        this.downloadSettings.generateHTML = true;
+        resolve();
+      }, 2000);
+      
+      try {
+        chrome.storage.sync.get(['downloadImages', 'useGraphQL', 'generateHTML'], (result) => {
+          clearTimeout(timeout);
+          
+          if (chrome.runtime.lastError) {
+            console.error('❌ Chrome存储访问错误:', chrome.runtime.lastError);
+            // 使用默认设置
+            this.downloadSettings.downloadImages = true;
+            this.downloadSettings.useGraphQL = true;
+            this.downloadSettings.generateHTML = true;
+            resolve();
+            return;
+          }
+          
+          this.downloadSettings.downloadImages = result.downloadImages !== false;
+          this.downloadSettings.useGraphQL = result.useGraphQL !== false;
+          this.downloadSettings.generateHTML = result.generateHTML !== false;
+          
+          console.log('✅ 下载设置已加载:', this.downloadSettings);
+          resolve();
+        });
+      } catch (error) {
+        clearTimeout(timeout);
+        console.error('❌ Chrome存储API调用失败:', error);
+        // 使用默认设置
+        this.downloadSettings.downloadImages = true;
+        this.downloadSettings.useGraphQL = true;
+        this.downloadSettings.generateHTML = true;
+        resolve();
+      }
+    });
+  }
+
+  // 显示下载选项弹窗
+  showDownloadOptions(username, isInSidePanel = false) {
+    console.log('🚀 showDownloadOptions 被调用，用户名:', username, '侧边栏模式:', isInSidePanel);
+    
+    if (this.isDownloading) {
+      console.log('⚠️ 正在下载中，显示警告');
+      alert('正在下载中，请稍候...');
+      return;
+    }
+
+    console.log('📝 开始加载设置...');
+    // 先加载设置
+    this.loadSettings().then(() => {
+      console.log('✅ 设置加载完成，创建弹窗');
+      this.createDownloadModal(username, isInSidePanel);
+    }).catch(error => {
+      console.error('❌ 加载设置失败:', error);
+      // 即使设置加载失败，也尝试创建弹窗
+      this.createDownloadModal(username, isInSidePanel);
+    });
+  }
+
+  // 创建下载弹窗
+  createDownloadModal(username, isInSidePanel = false) {
+    console.log('🎯 createDownloadModal 开始执行，用户名:', username);
+    
+    // 移除可能存在的旧弹窗
+    const existingModal = document.querySelector('.download-modal');
+    if (existingModal) {
+      console.log('🗑️ 移除已存在的弹窗');
+      existingModal.remove();
+    }
+    
+    // 创建选项弹窗
+    const modal = document.createElement('div');
+    modal.className = 'download-modal';
+    modal.innerHTML = `
+      <div class="download-modal-content">
+        <div class="download-modal-header">
+          <h3>📥 下载用户帖子</h3>
+          <button class="download-modal-close">&times;</button>
+        </div>
+        <div class="download-modal-body">
+          <p>请选择下载数量：</p>
+          <div class="download-options">
+            <button class="download-option-btn" data-count="10">📄 最近 10 条</button>
+            <button class="download-option-btn" data-count="50">📋 最近 50 条</button>
+            <button class="download-option-btn" data-count="all">📚 所有帖子</button>
+          </div>
+          <div class="download-settings">
+            <label class="download-setting-item">
+              <input type="checkbox" id="downloadImagesCheck" ${this.downloadSettings.downloadImages ? 'checked' : ''}>
+              <span>🖼️ 下载图片并打包为ZIP</span>
+            </label>
+            <label class="download-setting-item">
+              <input type="checkbox" id="useGraphQLCheck" ${this.downloadSettings.useGraphQL ? 'checked' : ''}>
+              <span>⚡ 使用GraphQL API（更快但可能不稳定）</span>
+            </label>
+            <label class="download-setting-item">
+              <input type="checkbox" id="generateHTMLCheck" ${this.downloadSettings.generateHTML ? 'checked' : ''}>
+              <span>🌐 同时生成HTML版本</span>
+            </label>
+          </div>
+          <div class="download-note" style="margin-top: 15px; padding: 10px; background: #f8f9fa; border-radius: 4px; font-size: 12px; color: #666;">
+            💡 提示：如果GraphQL下载失败，系统会自动切换到REST API
+          </div>
+        </div>
+        <div class="download-progress" style="display: none;">
+          <div class="progress-bar">
+            <div class="progress-fill"></div>
+          </div>
+          <div class="progress-text">准备下载...</div>
+          <div class="stats-preview" style="margin-top: 10px; font-size: 12px; color: #666;"></div>
+        </div>
+      </div>
+    `;
+
+    console.log('📦 弹窗HTML已创建');
+    document.body.appendChild(modal);
+    console.log('✅ 弹窗已添加到DOM');
+
+    // 绑定事件
+    console.log('🔗 开始绑定弹窗事件');
+    this.bindModalEvents(modal, username);
+    console.log('🎉 弹窗创建完成!');
+  }
+
+  // 绑定弹窗事件
+  bindModalEvents(modal, username) {
+    const closeBtn = modal.querySelector('.download-modal-close');
+    const optionBtns = modal.querySelectorAll('.download-option-btn');
+    const downloadImagesCheck = modal.querySelector('#downloadImagesCheck');
+    const useGraphQLCheck = modal.querySelector('#useGraphQLCheck');
+    const generateHTMLCheck = modal.querySelector('#generateHTMLCheck');
+
+    closeBtn.addEventListener('click', () => {
+      if (!this.isDownloading) {
+        modal.remove();
+      }
+    });
+
+    modal.addEventListener('click', (e) => {
+      if (e.target === modal && !this.isDownloading) {
+        modal.remove();
+      }
+    });
+
+    optionBtns.forEach(btn => {
+      btn.addEventListener('click', async () => {
+        const count = btn.dataset.count;
+        this.downloadSettings.downloadImages = downloadImagesCheck.checked;
+        this.downloadSettings.useGraphQL = useGraphQLCheck.checked;
+        this.downloadSettings.generateHTML = generateHTMLCheck.checked;
+        
+        // 保存设置
+        chrome.storage.sync.set({ 
+          downloadImages: this.downloadSettings.downloadImages,
+          useGraphQL: this.downloadSettings.useGraphQL,
+          generateHTML: this.downloadSettings.generateHTML
+        });
+        
+        console.log('开始下载，设置:', this.downloadSettings);
+        await this.startDownload(username, count, modal);
+      });
+    });
+  }
+
+  // 开始下载
+  async startDownload(username, count, modal) {
+    this.isDownloading = true;
+    
+    // 重置统计信息
+    this.resetStats();
+    
+    const progressDiv = modal.querySelector('.download-progress');
+    const progressFill = modal.querySelector('.progress-fill');
+    const progressText = modal.querySelector('.progress-text');
+    const optionsDiv = modal.querySelector('.download-options');
+    const settingsDiv = modal.querySelector('.download-settings');
+    const noteDiv = modal.querySelector('.download-note');
+    
+    // 隐藏选项，显示进度
+    if (optionsDiv) optionsDiv.style.display = 'none';
+    if (settingsDiv) settingsDiv.style.display = 'none';
+    if (noteDiv) noteDiv.style.display = 'none';
+    progressDiv.style.display = 'block';
+
+    this.progressCallback = (progress, text) => {
+      progressFill.style.width = `${progress}%`;
+      progressText.textContent = text;
+    };
+
+    try {
+      // 第一步：获取用户信息
+      this.progressCallback(5, '📋 获取用户信息...');
+      const userInfo = await this.apiService.fetchUserData(username);
+      
+      // 第二步：获取帖子
+      this.progressCallback(10, '📡 获取帖子列表...');
+      let posts = [];
+      
+      if (count === 'all') {
+        posts = await this.downloadAllPosts(username);
+      } else {
+        // 优先尝试GraphQL，失败时降级到REST
+        if (this.downloadSettings.useGraphQL) {
+          try {
+            this.progressCallback(15, '📡 尝试GraphQL API...');
+            const result = await this.apiService.fetchUserFeedsViaGraphQL(username, null, parseInt(count));
+            posts = result.posts || [];
+            console.log(`GraphQL成功获取${posts.length}条帖子`);
+          } catch (error) {
+            console.warn('GraphQL失败，降级到REST API:', error.message);
+            this.progressCallback(15, '📡 GraphQL失败，切换到REST API...');
+            posts = await this.apiService.fetchUserPosts(username, parseInt(count));
+            console.log(`REST API成功获取${posts.length}条帖子`);
+          }
+        } else {
+          posts = await this.apiService.fetchUserPosts(username, parseInt(count));
+          console.log(`REST API成功获取${posts.length}条帖子`);
+        }
+      }
+
+      if (posts.length === 0) {
+        throw new Error('未找到任何帖子，可能该用户没有公开的帖子内容');
+      }
+
+      console.log(`总共获取到${posts.length}条帖子，开始处理...`);
+
+      // 更新最终统计信息
+      this.updateStats(posts);
+
+      // 第三步：处理图片（如果需要）
+      let downloadedImages = [];
+      if (this.downloadSettings.downloadImages) {
+        this.progressCallback(40, '🖼️ 处理图片...');
+        downloadedImages = await this.processImages(posts);
+      }
+
+      // 第四步：生成markdown
+      this.progressCallback(70, '📝 生成Markdown文档...');
+      const markdown = await this.generateMarkdown(userInfo, posts, username);
+
+      // 第五步：生成HTML（如果需要）
+      let htmlContent = '';
+      if (this.downloadSettings.generateHTML) {
+        this.progressCallback(80, '🌐 生成HTML文档...');
+        htmlContent = await this.generateHTML(userInfo, posts, username);
+      }
+
+      // 第六步：创建并下载包
+      this.progressCallback(90, '📦 打包文件...');
+      if (this.downloadSettings.downloadImages && downloadedImages.length > 0) {
+        await this.downloadAsZip(markdown, htmlContent, username, downloadedImages);
+      } else {
+        this.downloadMarkdownFile(markdown, username);
+        if (htmlContent && this.downloadSettings.generateHTML) {
+          this.downloadHTMLFile(htmlContent, username);
+        }
+      }
+
+      this.progressCallback(100, '✅ 下载完成！');
+      
+      // 显示统计信息
+      setTimeout(() => {
+        this.showCompletionStats(modal);
+      }, 1000);
+
+    } catch (error) {
+      console.error('下载失败:', error);
+      progressText.innerHTML = `
+        <div style="color: #ff4444; text-align: center;">
+          <div style="font-weight: bold; margin-bottom: 8px;">❌ 下载失败</div>
+          <div style="font-size: 14px; margin-bottom: 10px;">${error.message}</div>
+          <div style="font-size: 12px; color: #666;">
+            建议：尝试关闭GraphQL选项，或稍后重试
+          </div>
+        </div>
+      `;
+      
+      // 添加重试按钮
+      const retryBtn = document.createElement('button');
+      retryBtn.textContent = '🔄 重试';
+      retryBtn.style.cssText = `
+        background: #007bff; color: white; border: none; padding: 8px 16px; 
+        border-radius: 4px; cursor: pointer; margin-top: 10px;
+      `;
+      retryBtn.onclick = () => {
+        modal.remove();
+        this.isDownloading = false;
+        // 关闭GraphQL重试
+        this.downloadSettings.useGraphQL = false;
+        setTimeout(() => this.showDownloadOptions(username), 100);
+      };
+      
+      const closeBtn = document.createElement('button');
+      closeBtn.textContent = '关闭';
+      closeBtn.style.cssText = `
+        background: #6c757d; color: white; border: none; padding: 8px 16px; 
+        border-radius: 4px; cursor: pointer; margin: 10px 0 0 10px;
+      `;
+      closeBtn.onclick = () => {
+        modal.remove();
+        this.isDownloading = false;
+      };
+      
+      progressText.appendChild(retryBtn);
+      progressText.appendChild(closeBtn);
+    }
+  }
+
+  // 显示完成统计信息
+  showCompletionStats(modal) {
+    const progressText = modal.querySelector('.progress-text');
+    const statsPreview = modal.querySelector('.stats-preview');
+    
+    if (progressText && statsPreview) {
+      progressText.innerHTML = `
+        <div style="text-align: center; color: #28a745; font-weight: bold; margin-bottom: 10px;">
+          ✅ 下载完成！
+        </div>
+      `;
+      
+      statsPreview.innerHTML = `
+        <div style="background: #f8f9fa; border-radius: 8px; padding: 15px; text-align: left; font-size: 13px; line-height: 1.6;">
+          <div style="font-weight: bold; margin-bottom: 10px; color: #333;">📊 下载统计</div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
+            <div>📄 总帖子数: <strong>${this.stats.totalPosts}</strong></div>
+            <div>📝 原创帖子: <strong>${this.stats.originalPosts}</strong></div>
+            <div>🔄 转发帖子: <strong>${this.stats.reposts}</strong></div>
+            <div>👍 总点赞数: <strong>${this.stats.totalLikes}</strong></div>
+            <div>💬 总评论数: <strong>${this.stats.totalComments}</strong></div>
+            <div>🔄 总转发数: <strong>${this.stats.totalReposts}</strong></div>
+            <div>📤 总分享数: <strong>${this.stats.totalShares}</strong></div>
+            <div>🖼️ 图片数量: <strong>${this.stats.totalImages}</strong></div>
+          </div>
+        </div>
+      `;
+    }
+    
+    // 5秒后关闭弹窗
+    setTimeout(() => {
+      this.isDownloading = false;
+      modal.remove();
+    }, 5000);
+  }
+
+  // 下载所有帖子（改进版，支持GraphQL）
+  async downloadAllPosts(username) {
+    // 优先尝试GraphQL，失败时降级到REST
+    if (this.downloadSettings.useGraphQL) {
+      try {
+        console.log('尝试使用GraphQL下载所有帖子...');
+        const posts = await this.downloadAllPostsViaGraphQL(username);
+        if (posts && posts.length > 0) {
+          console.log(`GraphQL成功下载${posts.length}条帖子`);
+          return posts;
+        }
+        throw new Error('GraphQL返回空结果');
+      } catch (error) {
+        console.warn('GraphQL下载失败，降级到REST API:', error.message);
+        this.progressCallback(20, '📡 GraphQL失败，切换到REST API...');
+        // 自动降级到REST API
+        return await this.downloadAllPostsViaREST(username);
+      }
+    } else {
+      return await this.downloadAllPostsViaREST(username);
+    }
+  }
+
+  // 使用GraphQL下载所有帖子
+  async downloadAllPostsViaGraphQL(username) {
+    const allPosts = [];
+    let loadMoreKey = null;
+    let hasMore = true;
+    let iteration = 0;
+    let consecutiveErrors = 0;
+    const limit = 100; // 增加每次请求数量
+
+    while (hasMore && iteration < 100 && consecutiveErrors < 3) { // 最多100次请求 (100*100 = 10000条)
+      this.progressCallback(
+        20 + (iteration * 0.5), 
+        `📡 获取帖子 ${allPosts.length + 1}+... (第${iteration + 1}批) - GraphQL`
+      );
+      
+      try {
+        const result = await this.apiService.fetchUserFeedsViaGraphQL(username, loadMoreKey, limit);
+        
+        if (!result.posts || result.posts.length === 0) {
+          console.log('GraphQL: 没有更多帖子了');
+          hasMore = false;
+          break;
+        }
+        
+        // 添加新帖子，去重
+        const newPosts = result.posts.filter(post => 
+          !allPosts.some(existingPost => existingPost.id === post.id)
+        );
+        
+        if (newPosts.length === 0) {
+          console.log('GraphQL: 所有帖子都是重复的，停止加载');
+          hasMore = false;
+          break;
+        }
+        
+        allPosts.push(...newPosts);
+        hasMore = result.hasNextPage;
+        loadMoreKey = result.nextLoadMoreKey;
+        
+        console.log(`GraphQL 第${iteration + 1}批：获取到${result.posts.length}条，新增${newPosts.length}条，总计${allPosts.length}条`);
+        
+        // 更新统计预览
+        this.updateStatsPreview(allPosts);
+        
+        // 重置错误计数
+        consecutiveErrors = 0;
+        
+      } catch (error) {
+        consecutiveErrors++;
+        console.error(`GraphQL 第${iteration + 1}批加载失败:`, error);
+        if (consecutiveErrors >= 3) {
+          throw new Error(`GraphQL连续失败${consecutiveErrors}次，停止尝试`);
+        }
+      }
+      
+      iteration++;
+      await new Promise(resolve => setTimeout(resolve, 600)); // 适当延迟
+    }
+
+    if (allPosts.length === 0) {
+      throw new Error('GraphQL未能获取任何帖子');
+    }
+
+    console.log(`GraphQL 所有帖子加载完成，总计${allPosts.length}条，共${iteration}批次`);
+    return allPosts;
+  }
+
+  // 使用REST API下载所有帖子（保持兼容性）
+  async downloadAllPostsViaREST(username) {
+    const allPosts = [];
+    let loadMoreKey = null;
+    let hasMore = true;
+    let iteration = 0;
+    const limit = 100; // 增加每次请求数量
+    let consecutiveErrors = 0;
+
+    console.log('开始使用REST API下载所有帖子...');
+
+    while (hasMore && iteration < 100 && consecutiveErrors < 3) { // 最多100次请求
+      this.progressCallback(
+        20 + (iteration * 0.5), 
+        `📡 获取帖子 ${allPosts.length + 1}-${allPosts.length + limit}... (第${iteration + 1}批) - REST`
+      );
+      
+      try {
+        const result = await this.apiService.fetchUserPostsWithPagination(username, limit, loadMoreKey);
+        
+        if (!result || !result.posts || result.posts.length === 0) {
+          console.log('REST: 没有更多帖子了');
+          hasMore = false;
+          break;
+        }
+        
+        const newPosts = result.posts.filter(post => 
+          !allPosts.some(existingPost => existingPost.id === post.id)
+        );
+        
+        if (newPosts.length === 0) {
+          console.log('REST: 所有帖子都是重复的，停止加载');
+          hasMore = false;
+          break;
+        }
+        
+        allPosts.push(...newPosts);
+        
+        hasMore = result.hasMore;
+        loadMoreKey = result.nextLoadMoreKey;
+        
+        console.log(`REST 第${iteration + 1}批：获取到${result.posts.length}条，新增${newPosts.length}条，总计${allPosts.length}条`);
+        
+        // 更新统计预览
+        this.updateStatsPreview(allPosts);
+        
+        // 重置错误计数
+        consecutiveErrors = 0;
+        
+      } catch (error) {
+        consecutiveErrors++;
+        console.error(`REST 第${iteration + 1}批加载失败:`, error);
+        if (consecutiveErrors >= 3) {
+          throw new Error(`REST API连续失败${consecutiveErrors}次，请检查网络连接或稍后重试`);
+        }
+        // 短暂延迟后重试
+        await new Promise(resolve => setTimeout(resolve, 2000));
+      }
+      
+      iteration++;
+      await new Promise(resolve => setTimeout(resolve, 800));
+    }
+
+    if (allPosts.length === 0) {
+      // 如果分页下载失败，尝试单次请求
+      console.log('分页下载失败，尝试单次大量请求...');
+      try {
+        const posts = await this.apiService.fetchUserPosts(username, 100);
+        if (posts && posts.length > 0) {
+          console.log(`单次请求成功获取${posts.length}条帖子`);
+          return posts;
+        }
+      } catch (error) {
+        console.error('单次请求也失败:', error);
+      }
+      
+      throw new Error('REST API未能获取任何帖子，可能该用户没有公开内容或网络连接有问题');
+    }
+
+    console.log(`REST 所有帖子加载完成，总计${allPosts.length}条，共${iteration}批次`);
+    return allPosts;
+  }
+
+  // 更新统计预览
+  updateStatsPreview(posts) {
+    const tempStats = { ...this.stats };
+    tempStats.totalPosts = posts.length;
+    tempStats.totalLikes = posts.reduce((sum, post) => sum + (post.likeCount || 0), 0);
+    tempStats.totalComments = posts.reduce((sum, post) => sum + (post.commentCount || 0), 0);
+    tempStats.totalReposts = posts.reduce((sum, post) => sum + (post.repostCount || 0), 0);
+    tempStats.totalShares = posts.reduce((sum, post) => sum + (post.shareCount || 0), 0);
+    tempStats.totalImages = posts.reduce((sum, post) => sum + (post.pictures?.length || 0), 0);
+    
+    const modal = document.querySelector('.download-modal');
+    if (modal) {
+      const statsPreview = modal.querySelector('.stats-preview');
+      if (statsPreview) {
+        statsPreview.innerHTML = `
+          📊 ${tempStats.totalPosts}条帖子 | 👍 ${tempStats.totalLikes} | 💬 ${tempStats.totalComments} | 🔄 ${tempStats.totalReposts} | 🖼️ ${tempStats.totalImages}张图片
+        `;
+      }
+    }
+  }
+
+  // 并发处理图片下载（改进版）
+  async processImages(posts) {
+    if (!this.downloadSettings.downloadImages) {
+      return [];
+    }
+
+    const downloadedImages = [];
+    const allImages = [];
+    
+    // 收集所有图片信息
+    posts.forEach(post => {
+      if (post.pictures && post.pictures.length > 0) {
+        post.pictures.forEach((picture, index) => {
+          allImages.push({
+            post,
+            picture,
+            index,
+            filename: `images/${post.id}_${index}.${this.getImageExtension(picture.picUrl)}`
+          });
+        });
+      }
+    });
+
+    if (allImages.length === 0) {
+      return [];
+    }
+
+    console.log(`开始下载 ${allImages.length} 张图片`);
+    
+    // 并发下载，每批处理5张图片
+    const batchSize = 5;
+    let processedCount = 0;
+    
+    for (let i = 0; i < allImages.length; i += batchSize) {
+      const batch = allImages.slice(i, i + batchSize);
+      
+      this.progressCallback(
+        30 + (processedCount / allImages.length) * 40,
+        `🖼️ 下载图片 ${processedCount + 1}/${allImages.length}... (批处理)`
+      );
+      
+      // 并发下载一批图片
+      const downloadPromises = batch.map(async (imageInfo) => {
+        try {
+          const imageBlob = await this.downloadImage(imageInfo.picture.picUrl);
+          imageInfo.picture.localPath = imageInfo.filename;
+          
+          return {
+            filename: imageInfo.filename,
+            blob: imageBlob
+          };
+        } catch (error) {
+          console.error(`图片下载失败: ${imageInfo.filename}`, error);
+          imageInfo.picture.localPath = null;
+          return null;
+        }
+      });
+      
+      const results = await Promise.allSettled(downloadPromises);
+      
+      results.forEach(result => {
+        if (result.status === 'fulfilled' && result.value) {
+          downloadedImages.push(result.value);
+        }
+      });
+      
+      processedCount += batch.length;
+      
+      // 适当延迟，避免请求过于频繁
+      if (i + batchSize < allImages.length) {
+        await new Promise(resolve => setTimeout(resolve, 200));
+      }
+    }
+
+    console.log(`图片下载完成：成功 ${downloadedImages.length}/${allImages.length} 张`);
+    return downloadedImages;
+  }
+
+  // 获取图片扩展名
+  getImageExtension(url) {
+    const match = url.match(/\.(jpg|jpeg|png|gif|webp)(\?|$)/i);
+    return match ? match[1].toLowerCase() : 'jpg';
+  }
+
+  // 下载单张图片
+  async downloadImage(url) {
+    const response = await fetch(url, {
+      mode: 'cors',
+      headers: {
+        'Accept': 'image/*',
+      }
+    });
+    
+    if (!response.ok) {
+      throw new Error(`图片下载失败: ${response.status} - ${url}`);
+    }
+    
+    return await response.blob();
+  }
+
+  // 下载为ZIP包（支持HTML）
+  async downloadAsZip(markdown, htmlContent, username, images) {
+    this.progressCallback(95, '📦 创建ZIP文件...');
+    
+    const zip = new SimpleZip();
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
+    
+    // 添加markdown文件
+    const markdownFileName = `${username}_即刻帖子_${dateStr}.md`;
+    zip.file(markdownFileName, markdown);
+    
+    // 添加HTML文件（如果有）
+    if (htmlContent && this.downloadSettings.generateHTML) {
+      const htmlFileName = `${username}_即刻帖子_${dateStr}.html`;
+      zip.file(htmlFileName, htmlContent);
+    }
+    
+    // 添加所有图片
+    for (const image of images) {
+      zip.file(image.filename, image.blob);
+    }
+    
+    // 添加统计信息JSON文件
+    const statsData = {
+      username,
+      downloadDate: now.toISOString(),
+      stats: this.stats,
+      settings: this.downloadSettings
+    };
+    zip.file('stats.json', JSON.stringify(statsData, null, 2));
+    
+    // 生成ZIP文件
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    
+    // 下载ZIP文件
+    const fileName = `${username}_即刻帖子存档_${dateStr}.zip`;
+    const url = URL.createObjectURL(zipBlob);
+    
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    console.log(`下载完成: ${fileName}，包含 ${images.length} 张图片`);
+  }
+
+  // 生成markdown文件（增强版）
+  async generateMarkdown(userInfo, posts, username) {
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
+    
+    let markdown = `# ${userInfo.name || username} 的即刻帖子存档\n\n`;
+    
+    // 基本信息
+    markdown += `> **下载时间**: ${now.toLocaleString('zh-CN')}\n`;
+    markdown += `> **数据来源**: ${this.downloadSettings.useGraphQL ? 'GraphQL API' : 'REST API'}\n`;
+    markdown += `> **用户主页**: [查看原页面](https://web.okjike.com/u/${username})\n\n`;
+
+    // 统计信息表格
+    markdown += `## 📊 统计概览\n\n`;
+    markdown += `| 项目 | 数量 | 项目 | 数量 |\n`;
+    markdown += `|------|------|------|------|\n`;
+    markdown += `| 📄 总帖子数 | **${this.stats.totalPosts}** | 📝 原创帖子 | **${this.stats.originalPosts}** |\n`;
+    markdown += `| 🔄 转发帖子 | **${this.stats.reposts}** | 👍 总点赞数 | **${this.stats.totalLikes}** |\n`;
+    markdown += `| 💬 总评论数 | **${this.stats.totalComments}** | 🔄 总转发数 | **${this.stats.totalReposts}** |\n`;
+    markdown += `| 📤 总分享数 | **${this.stats.totalShares}** | 🖼️ 图片数量 | **${this.stats.totalImages}** |\n\n`;
+
+    // 用户信息部分
+    markdown += `## 👤 用户信息\n\n`;
+    markdown += `- **用户名**: ${userInfo.name || username}\n`;
+    markdown += `- **个人主页**: [${username}](https://web.okjike.com/u/${username})\n`;
+    
+    if (userInfo.bio) {
+      const bioWithLinks = this.formatTextWithLinks(userInfo.bio);
+      markdown += `- **个人简介**: ${bioWithLinks}\n`;
+    }
+    
+    if (userInfo.location && userInfo.location.length > 0) {
+      markdown += `- **位置**: ${userInfo.location.join(', ')}\n`;
+    }
+
+    // 统计信息
+    if (userInfo.stats && Object.keys(userInfo.stats).length > 0) {
+      markdown += `- **账号数据**:\n`;
+      for (const [key, value] of Object.entries(userInfo.stats)) {
+        markdown += `  - ${key}: ${value}\n`;
+      }
+    }
+
+    // 个人信息
+    if (userInfo.profileInfo) {
+      const info = userInfo.profileInfo;
+      const personalInfo = [];
+      
+      if (info.gender) personalInfo.push(`性别: ${info.gender}`);
+      if (info.age) personalInfo.push(`年龄: ${info.age}`);
+      if (info.school) personalInfo.push(`学校: ${info.school}`);
+      if (info.company) personalInfo.push(`公司: ${info.company}`);
+      if (info.occupation) personalInfo.push(`职业: ${info.occupation}`);
+      
+      if (personalInfo.length > 0) {
+        markdown += `- **个人信息**: ${personalInfo.join(' | ')}\n`;
+      }
+      
+      if (info.interests && info.interests.length > 0) {
+        markdown += `- **兴趣爱好**: ${info.interests.join('、')}\n`;
+      }
+    }
+
+    markdown += `\n---\n\n`;
+
+    // 帖子部分
+    markdown += `## 📝 帖子内容\n\n`;
+
+    posts.forEach((post, index) => {
+      markdown += `### ${index + 1}. ${this.formatDate(post.createdAt)}\n\n`;
+      
+      // 帖子类型和统计信息表格
+      const postType = post.type === 'REPOST' ? '🔄 转发' : '📝 原创';
+      markdown += `**类型**: ${postType}\n\n`;
+      
+      markdown += `| 👍 点赞 | 💬 评论 | 🔄 转发 | 📤 分享 |\n`;
+      markdown += `|-------|-------|-------|-------|\n`;
+      markdown += `| ${post.likeCount || 0} | ${post.commentCount || 0} | ${post.repostCount || 0} | ${post.shareCount || 0} |\n\n`;
+      
+      // 帖子内容
+      if (post.content) {
+        const contentWithLinks = this.formatTextWithLinks(post.content);
+        markdown += `${contentWithLinks}\n\n`;
+      }
+
+      // 转发的原帖内容
+      if (post.repostTarget && post.repostTarget.content) {
+        markdown += `**原帖内容**:\n`;
+        markdown += `> ${this.formatTextWithLinks(post.repostTarget.content)}\n\n`;
+      }
+
+      // 圈子信息
+      if (post.topic) {
+        markdown += `**🎯 圈子**: [${post.topic.content}](https://web.okjike.com/topic/${post.topic.id})\n\n`;
+      }
+
+      // 图片处理
+      if (post.pictures && post.pictures.length > 0) {
+        markdown += `**🖼️ 图片** (${post.pictures.length}张):\n\n`;
+        
+        if (post.pictures.length === 1) {
+          // 单张图片居中显示
+          const pic = post.pictures[0];
+          if (this.downloadSettings.downloadImages && pic.localPath) {
+            markdown += `<div align="center">\n\n![图片](${pic.localPath})\n\n</div>\n\n`;
+          } else {
+            markdown += `- [查看图片](${pic.picUrl})\n\n`;
+          }
+        } else if (post.pictures.length <= 3) {
+          // 2-3张图片横排
+          markdown += `<table><tr>\n`;
+          post.pictures.forEach((pic, picIndex) => {
+            if (this.downloadSettings.downloadImages && pic.localPath) {
+              markdown += `<td><img src="${pic.localPath}" width="300"/></td>\n`;
+            } else {
+              markdown += `<td><a href="${pic.picUrl}">图片${picIndex + 1}</a></td>\n`;
+            }
+          });
+          markdown += `</tr></table>\n\n`;
+        } else {
+          // 多张图片网格布局
+          markdown += `<table>\n`;
+          for (let i = 0; i < post.pictures.length; i += 3) {
+            markdown += `<tr>\n`;
+            for (let j = i; j < Math.min(i + 3, post.pictures.length); j++) {
+              const pic = post.pictures[j];
+              if (this.downloadSettings.downloadImages && pic.localPath) {
+                markdown += `<td><img src="${pic.localPath}" width="200"/></td>\n`;
+              } else {
+                markdown += `<td><a href="${pic.picUrl}">图片${j + 1}</a></td>\n`;
+              }
+            }
+            markdown += `</tr>\n`;
+          }
+          markdown += `</table>\n\n`;
+        }
+      }
+
+      // 链接信息
+      if (post.linkInfo) {
+        const linkTitle = post.linkInfo.title || '外部链接';
+        markdown += `**🔗 分享链接**: [${linkTitle}](${post.linkInfo.linkUrl})\n\n`;
+      }
+
+      // URL链接
+      if (post.urlsInText && post.urlsInText.length > 0) {
+        markdown += `**🌐 相关链接**:\n`;
+        post.urlsInText.forEach((urlInfo, urlIndex) => {
+          const title = urlInfo.title || `链接${urlIndex + 1}`;
+          markdown += `- [${title}](${urlInfo.url})\n`;
+        });
+        markdown += `\n`;
+      }
+
+      // 原始链接
+      markdown += `**📍 原文链接**: [查看原帖](https://web.okjike.com/originalPost/${post.id})\n\n`;
+      
+      markdown += `---\n\n`;
+    });
+
+    // 页脚信息
+    markdown += `\n## 📋 下载信息\n\n`;
+    markdown += `- **下载工具**: jike plus Chrome插件\n`;
+    markdown += `- **下载时间**: ${now.toLocaleString('zh-CN')}\n`;
+    markdown += `- **API类型**: ${this.downloadSettings.useGraphQL ? 'GraphQL' : 'REST'}\n`;
+    markdown += `- **包含图片**: ${this.downloadSettings.downloadImages ? '是' : '否'}\n`;
+    markdown += `\n---\n\n`;
+    markdown += `*本文档由 [jike plus](https://github.com/xinyoulinxi/jike_client) 自动生成*\n`;
+
+    return markdown;
+  }
+
+  // 生成HTML文件
+  async generateHTML(userInfo, posts, username) {
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
+    
+    // 为筛选功能收集数据
+    const topics = new Set();
+    const dates = { years: new Set(), months: new Set() };
+    posts.forEach(post => {
+        if (post.topic && post.topic.content) {
+            topics.add(post.topic.content);
+        }
+        if (post.createdAt) {
+            try {
+                const date = new Date(post.createdAt);
+                const year = date.getFullYear();
+                const month = (date.getMonth() + 1).toString().padStart(2, '0');
+                if(!isNaN(year)) dates.years.add(year);
+                if(!isNaN(year) && month) dates.months.add(`${year}-${month}`);
+            } catch (e) {
+                console.warn("无法解析的日期:", post.createdAt);
+            }
+        }
+    });
+
+    const sortedTopics = Array.from(topics).sort();
+    const sortedYears = Array.from(dates.years).sort((a, b) => b - a);
+    const sortedMonths = Array.from(dates.months).sort().reverse();
+    
+    const html = `
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>${userInfo.name || username} 的即刻帖子存档</title>
+    <style>
+        :root {
+            --primary-color: #6a5acd; /* SlateBlue */
+            --primary-color-light: #e9e7ff;
+            --background-color: #f8f9fa;
+            --card-background-color: #ffffff;
+            --text-color: #333;
+            --subtle-text-color: #666;
+            --border-color: #eaeaea;
+            --shadow: 0 4px 12px rgba(0,0,0,0.08);
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            line-height: 1.7;
+            margin: 0;
+            background: var(--background-color);
+            color: var(--text-color);
+        }
+        .container {
+            display: flex;
+            max-width: 1300px;
+            margin: 0 auto;
+            gap: 20px;
+        }
+        .sidebar {
+            width: 260px;
+            padding: 30px;
+            background: var(--card-background-color);
+            height: 100vh;
+            position: sticky;
+            top: 0;
+            overflow-y: auto;
+            flex-shrink: 0;
+        }
+        .main-content {
+            flex-grow: 1;
+            padding: 20px 0;
+        }
+        .filter-group {
+            margin-bottom: 30px;
+        }
+        .filter-title {
+            font-size: 1.1em;
+            font-weight: 600;
+            color: var(--text-color);
+            margin: 0 0 15px 0;
+            border-bottom: 1px solid var(--border-color);
+            padding-bottom: 10px;
+        }
+        .filter-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            max-height: 220px;
+            overflow-y: auto;
+        }
+        .filter-item {
+            padding: 8px 12px;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 0.95em;
+            color: var(--subtle-text-color);
+            transition: all 0.2s ease;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        .filter-item:hover {
+            background: var(--background-color);
+            color: var(--primary-color);
+        }
+        .filter-item.active {
+            background: var(--primary-color);
+            color: white;
+            font-weight: 500;
+        }
+        .post {
+            background: var(--card-background-color);
+            margin-bottom: 30px;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: var(--shadow);
+            border: 1px solid var(--border-color);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .post:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+        }
+        .post.hidden { display: none; }
+        #no-results {
+            text-align: center;
+            padding: 60px;
+            color: #888;
+            background: var(--card-background-color);
+            border-radius: 12px;
+        }
+        .post-header {
+            padding: 20px 25px;
+            background: rgba(106, 90, 205, 0.05); /* Light SlateBlue */
+            border-bottom: 1px solid var(--border-color);
+        }
+        .post-header h3 {
+            margin: 0;
+            font-size: 1em;
+            font-weight: 400;
+            color: var(--subtle-text-color);
+        }
+        .post-content {
+            padding: 25px;
+            font-size: 1.05em;
+        }
+        .post-content p {
+            margin: 0 0 1em 0;
+        }
+        .post-content p:last-child {
+            margin-bottom: 0;
+        }
+        .repost-content {
+            border-left: 3px solid var(--primary-color-light);
+            padding-left: 15px;
+            margin: 20px 0;
+            color: var(--subtle-text-color);
+            font-style: italic;
+        }
+        .post-stats {
+            padding: 15px 25px;
+            background: var(--background-color);
+            border-top: 1px solid var(--border-color);
+            display: flex;
+            align-items: center;
+            gap: 25px;
+            font-size: 0.9em;
+            color: var(--subtle-text-color);
+        }
+        .type-badge {
+            margin-left: 10px;
+        }
+        .topic-tag {
+            background: var(--primary-color-light);
+            color: var(--primary-color);
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <aside class="sidebar">
+            <h2>📊 筛选与导航</h2>
+            <div class="filter-group">
+                <h3 class="filter-title">帖子类型</h3>
+                <ul class="filter-list" id="type-filter">
+                    <li class="filter-item active" data-filter="all">所有类型</li>
+                    <li class="filter-item" data-filter="ORIGINAL_POST">原创</li>
+                    <li class="filter-item" data-filter="REPOST">转发</li>
+                </ul>
+            </div>
+            <div class="filter-group">
+                <h3 class="filter-title">年份</h3>
+                <ul class="filter-list" id="year-filter">
+                    <li class="filter-item active" data-filter="all">所有年份</li>
+                    ${sortedYears.map(year => `<li class="filter-item" data-filter="${year}">${year}年</li>`).join('')}
+                </ul>
+            </div>
+            <div class="filter-group">
+                <h3 class="filter-title">月份</h3>
+                <ul class="filter-list" id="month-filter">
+                    <li class="filter-item active" data-filter="all">所有月份</li>
+                    ${sortedMonths.map(month => `<li class="filter-item" data-filter="${month}">${month}</li>`).join('')}
+                </ul>
+            </div>
+            <div class="filter-group">
+                 <h3 class="filter-title">圈子</h3>
+                 <ul class="filter-list" id="topic-filter">
+                    <li class="filter-item active" data-filter="all">所有圈子</li>
+                    ${sortedTopics.map(topic => `<li class="filter-item" data-filter="${topic}" title="${topic}">${topic}</li>`).join('')}
+                 </ul>
+            </div>
+        </aside>
+        <main class="main-content">
+            <header class="header">
+                <h1>${userInfo.name || username} 的即刻帖子存档</h1>
+                <p>下载时间: ${now.toLocaleString('zh-CN')} | 数据来源: ${this.downloadSettings.useGraphQL ? 'GraphQL API' : 'REST API'}</p>
+                <p><a href="https://web.okjike.com/u/${username}" style="color: white;">查看原页面</a></p>
+            </header>
+            
+            <div id="posts-container">
+            ${posts.map((post, index) => {
+                const date = new Date(post.createdAt);
+                const year = date.getFullYear();
+                const yearMonth = `${year}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
+
+                return `
+                <div class="post" 
+                     data-post-type="${post.type === 'REPOST' ? 'REPOST' : 'ORIGINAL_POST'}" 
+                     data-topic="${post.topic ? post.topic.content : ''}"
+                     data-year="${year}"
+                     data-year-month="${yearMonth}">
+                    <div class="post-header">
+                        <h3>${index + 1}. ${this.formatDate(post.createdAt)}</h3>
+                        <div>
+                            <span class="type-badge ${post.type === 'REPOST' ? 'type-repost' : 'type-original'}">
+                                ${post.type === 'REPOST' ? '🔄 转发' : '📝 原创'}
+                            </span>
+                            ${post.topic ? `<span class="topic-tag">🎯 ${post.topic.content}</span>` : ''}
+                        </div>
+                    </div>
+                    <div class="post-content">
+                        <p>${this.formatTextWithLinks(post.content).replace(/\\n/g, '<br>')}</p>
+                        
+                        ${post.repostTarget && post.repostTarget.content ? `
+                            <div class="repost-content">
+                                <strong>原帖内容:</strong><br>
+                                ${this.formatTextWithLinks(post.repostTarget.content).replace(/\\n/g, '<br>')}
+                            </div>
+                        ` : ''}
+                        
+                        ${post.pictures && post.pictures.length > 0 ? `
+                            <div class="post-images ${post.pictures.length === 1 ? 'single-image' : ''}">
+                                ${post.pictures.map((pic, picIndex) => {
+                                    const imgSrc = (this.downloadSettings.downloadImages && pic.localPath) ? pic.localPath : pic.picUrl;
+                                    return `<img src="${imgSrc}" alt="图片${picIndex + 1}" loading="lazy" class="post-image-item" onclick="showLightbox(this.src)">`;
+                                }).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                    <div class="post-stats">
+                        <span>👍 ${post.likeCount || 0} 点赞</span>
+                        <span>💬 ${post.commentCount || 0} 评论</span>
+                        <span>🔄 ${post.repostCount || 0} 转发</span>
+                        <span>📤 ${post.shareCount || 0} 分享</span>
+                        <a href="https://web.okjike.com/originalPost/${post.id}" target="_blank" class="original-post-link">查看原帖</a>
+                    </div>
+                </div>
+            `}).join('')}
+            </div>
+            <div id="no-results" class="hidden">
+                <h3>没有找到符合条件的帖子</h3>
+            </div>
+        </main>
+    </div>
+
+    <div id="lightbox" class="lightbox">
+        <span class="lightbox-close">&times;</span>
+        <img class="lightbox-content" id="lightbox-img">
+    </div>
+
+    <script>
+    (() => {
+        // Lightbox logic
+        const lightbox = document.getElementById('lightbox');
+        if (lightbox) {
+          const lightboxImg = document.getElementById('lightbox-img');
+          window.showLightbox = function(src) {
+              lightboxImg.src = src;
+              lightbox.style.display = 'flex';
+          }
+          const closeLightbox = () => { lightbox.style.display = 'none'; };
+          lightbox.querySelector('.lightbox-close').addEventListener('click', closeLightbox);
+          lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
+          document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+        }
+
+        // Filter logic
+        const filters = { type: 'all', year: 'all', month: 'all', topic: 'all' };
+        const postsContainer = document.getElementById('posts-container');
+        const allPosts = Array.from(postsContainer.children);
+        const noResultsEl = document.getElementById('no-results');
+
+        function applyFilters() {
+            let visibleCount = 0;
+            allPosts.forEach(post => {
+                const typeMatch = filters.type === 'all' || post.dataset.postType === filters.type;
+                const yearMatch = filters.year === 'all' || post.dataset.year === filters.year;
+                const monthMatch = filters.month === 'all' || post.dataset.yearMonth === filters.month;
+                const topicMatch = filters.topic === 'all' || post.dataset.topic === filters.topic;
+
+                if (typeMatch && yearMatch && monthMatch && topicMatch) {
+                    post.classList.remove('hidden');
+                    visibleCount++;
+                } else {
+                    post.classList.add('hidden');
+                }
+            });
+            noResultsEl.classList.toggle('hidden', visibleCount > 0);
+        }
+
+        function setupFilter(filterId) {
+            const filterList = document.getElementById(filterId);
+            if (!filterList) return;
+            
+            const filterType = filterId.split('-')[0];
+
+            filterList.addEventListener('click', e => {
+                if (!e.target.classList.contains('filter-item')) return;
+                
+                const filterValue = e.target.dataset.filter;
+                filters[filterType] = filterValue;
+
+                filterList.querySelectorAll('.filter-item').forEach(item => item.classList.remove('active'));
+                e.target.classList.add('active');
+
+                //联动逻辑：如果选择了具体的月份，自动取消年份的选择
+                if(filterType === 'month' && filterValue !== 'all') {
+                    document.querySelector('#year-filter .filter-item.active').classList.remove('active');
+                    document.querySelector('#year-filter .filter-item[data-filter="all"]').classList.add('active');
+                    filters.year = 'all';
+                }
+                // 如果选择了具体的年份，自动取消月份的选择
+                if(filterType === 'year' && filterValue !== 'all') {
+                    document.querySelector('#month-filter .filter-item.active').classList.remove('active');
+                    document.querySelector('#month-filter .filter-item[data-filter="all"]').classList.add('active');
+                    filters.month = 'all';
+                }
+
+                applyFilters();
+            });
+        }
+        
+        setupFilter('type-filter');
+        setupFilter('year-filter');
+        setupFilter('month-filter');
+        setupFilter('topic-filter');
+
+    })();
+    </script>
+</body>
+</html>`;
+
+    return html;
+  }
+
+  // 下载HTML文件
+  downloadHTMLFile(htmlContent, username) {
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
+    const fileName = `${username}_即刻帖子_${dateStr}.html`;
+
+    const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    console.log(`HTML文件下载完成: ${fileName}`);
+  }
+
+  // 下载markdown文件（单独使用）
+  downloadMarkdownFile(markdown, username) {
+    const now = new Date();
+    const dateStr = now.toISOString().split('T')[0];
+    const fileName = `${username}_即刻帖子_${dateStr}.md`;
+
+    // 创建并下载markdown文件
+    const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    document.body.removeChild(a);
+    URL.revokeObjectURL(url);
+    
+    console.log(`Markdown文件下载完成: ${fileName}`);
+  }
+
+  // 检测当前是否在个人主页
+  static isUserProfilePage() {
+    return window.location.pathname.startsWith('/u/');
+  }
+
+  // 从URL获取用户名
+  static getUsernameFromUrl() {
+    const match = window.location.pathname.match(/\/u\/([^\/]+)/);
+    return match ? match[1] : null;
+  }
+
+  // 格式化文本中的链接
+  formatTextWithLinks(text) {
+    if (!text) return '';
+    
+    // 匹配HTTP(S)链接
+    const urlRegex = /(https?:\/\/[^\s]+)/g;
+    
+    return text.replace(urlRegex, (url) => {
+      // 移除末尾的标点符号
+      const cleanUrl = url.replace(/[.,;!?)]$/, '');
+      const punctuation = url.slice(cleanUrl.length);
+      
+      // 生成链接显示文本（取域名）
+      let displayText;
+      try {
+        const urlObj = new URL(cleanUrl);
+        displayText = urlObj.hostname;
+        
+        // 特殊域名处理
+        const domainMap = {
+          'web.okjike.com': '即刻',
+          'weibo.com': '微博',
+          'm.weibo.cn': '微博',
+          'github.com': 'GitHub',
+          'twitter.com': 'Twitter',
+          'x.com': 'X',
+          'youtube.com': 'YouTube',
+          'youtu.be': 'YouTube',
+          'bilibili.com': 'B站',
+          'zhihu.com': '知乎'
+        };
+        
+        for (const [domain, name] of Object.entries(domainMap)) {
+          if (urlObj.hostname.includes(domain)) {
+            displayText = name;
+            break;
+          }
+        }
+      } catch (e) {
+        displayText = '链接';
+      }
+      
+      return `[${displayText}](${cleanUrl})${punctuation}`;
+    });
+  }
+
+  // 格式化日期
+  formatDate(dateString) {
+    const date = new Date(dateString);
+    return date.toLocaleString('zh-CN', {
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+}
+
+// 导出模块
+window.PostDownloader = PostDownloader; 

@@ -8,6 +8,10 @@ let userPreviewInitialized = false;
 let userPreviewInstance = null;
 let hotCommentsInstance = null;
 
+// 下载功能相关变量
+let postDownloader = null;
+let profileDownloadBtn = null;
+
 // 扩展UserPreview类，添加缺失的方法
 class ExtendedUserPreview extends UserPreview {
   constructor() {
@@ -73,6 +77,190 @@ function initHotCommentsFeature() {
   hotCommentsInstance = new HotComments();
 }
 
+// 初始化下载功能
+function initDownloadFeature() {
+  if (postDownloader) {
+    console.log('下载功能已经初始化，跳过。');
+    return;
+  }
+  console.log('🚀 开始初始化下载功能...');
+  postDownloader = new PostDownloader();
+  
+  // 检查是否在个人页面
+  checkAndInjectDownloadButton();
+}
+
+// 检查并注入下载按钮
+function checkAndInjectDownloadButton() {
+  // 检查是否在个人页面
+  if (!PostDownloader.isUserProfilePage()) {
+    return;
+  }
+  
+  const username = PostDownloader.getUsernameFromUrl();
+  if (!username) {
+    console.log('无法获取用户名，跳过下载按钮注入');
+    return;
+  }
+  
+  // 检查是否已经存在下载按钮
+  const existingButton = document.querySelector('.profile-download-btn');
+  if (existingButton) {
+    console.log('下载按钮已存在，跳过注入');
+    return;
+  }
+  
+  // 移除已存在的下载按钮（清理可能的残留）
+  if (profileDownloadBtn) {
+    profileDownloadBtn.remove();
+    profileDownloadBtn = null;
+  }
+  
+  console.log('检测到个人页面，用户名:', username, '准备注入下载按钮');
+  injectProfileDownloadButton(username);
+}
+
+// 在个人页面注入下载按钮
+function injectProfileDownloadButton(username) {
+  // 移除旧按钮，防止重复注入
+  if (profileDownloadBtn) {
+    profileDownloadBtn.remove();
+  }
+
+  // 创建下载按钮
+  profileDownloadBtn = document.createElement('button');
+  profileDownloadBtn.className = 'profile-download-btn';
+  profileDownloadBtn.innerHTML = `
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px; height: 16px; margin-right: 6px;">
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+      <polyline points="7,10 12,15 17,10"></polyline>
+      <line x1="12" y1="15" x2="12" y2="3"></line>
+    </svg>
+    下载帖子
+  `;
+  
+  // 添加样式，使其融入即刻UI
+  Object.assign(profileDownloadBtn.style, {
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: '6px 16px',
+    fontSize: '15px',
+    fontWeight: '500',
+    borderRadius: '999px',
+    cursor: 'pointer',
+    backgroundColor: 'rgba(255, 201, 0, 0.12)',
+    color: '#E39F00',
+    border: '1px solid rgba(255, 201, 0, 0.2)',
+    marginLeft: '12px',
+    transition: 'all 0.2s ease',
+  });
+
+  profileDownloadBtn.onmouseover = () => {
+    profileDownloadBtn.style.backgroundColor = 'rgba(255, 201, 0, 0.2)';
+  };
+  profileDownloadBtn.onmouseout = () => {
+    profileDownloadBtn.style.backgroundColor = 'rgba(255, 201, 0, 0.12)';
+  };
+  
+  // 添加点击事件
+  profileDownloadBtn.addEventListener('click', () => {
+    console.log('个人页面下载按钮被点击，用户名:', username);
+    postDownloader.showDownloadOptions(username, false);
+  });
+  
+  // 多个可能的注入点选择器，按优先级排序
+  const possibleSelectors = [
+    '[class*="Profile__ActionButtons"]',           // 原选择器
+    '[class*="ActionButtons"]',                    // 简化版
+    '.jk-profile-action-buttons',                  // 可能的class名
+    '[class*="profile-action"]',                   // 包含profile-action的class
+    '[class*="ProfileHeader"] [class*="action"]',  // 头部中的action按钮
+    '[class*="UserProfile"] button',               // 用户资料中的按钮
+    '.jk-button',                                  // 即刻按钮样式
+    'button[class*="follow"]',                     // 关注按钮附近
+    '[class*="follow-button"]'                     // 关注按钮容器
+  ];
+  
+  let anchor = null;
+  let usedSelector = '';
+  
+  // 逐个尝试选择器
+  for (const selector of possibleSelectors) {
+    const elements = document.querySelectorAll(selector);
+    console.log(`尝试选择器 "${selector}": 找到 ${elements.length} 个元素`);
+    
+    if (elements.length > 0) {
+      // 优先选择最后一个元素（通常是操作按钮容器）
+      anchor = elements[elements.length - 1];
+      usedSelector = selector;
+      break;
+    }
+  }
+  
+  if (anchor) {
+    // 检查是否为按钮容器还是单个按钮
+    if (anchor.tagName === 'BUTTON') {
+      // 如果是按钮，插入到其父容器中
+      anchor.parentNode.insertBefore(profileDownloadBtn, anchor.nextSibling);
+    } else {
+      // 如果是容器，直接添加
+      anchor.appendChild(profileDownloadBtn);
+    }
+    console.log(`✅ 个人页面下载按钮已注入，使用选择器: ${usedSelector}`);
+  } else {
+    // 备用方案：寻找页面中的任何按钮并插入在附近
+    const allButtons = document.querySelectorAll('button');
+    console.log(`备用方案：页面中找到 ${allButtons.length} 个按钮`);
+    
+    // 尝试找到关注相关的按钮
+    const followButton = Array.from(allButtons).find(btn => 
+      btn.textContent.includes('关注') || 
+      btn.textContent.includes('已关注') ||
+      btn.textContent.includes('Follow') ||
+      btn.className.includes('follow')
+    );
+    
+    if (followButton) {
+      followButton.parentNode.insertBefore(profileDownloadBtn, followButton.nextSibling);
+      console.log('✅ 下载按钮已插入到关注按钮附近');
+    } else {
+      // 最后的备用方案：添加到页面顶部的固定位置
+      const fixedContainer = document.createElement('div');
+      fixedContainer.style.cssText = `
+        position: fixed;
+        top: 80px;
+        right: 20px;
+        z-index: 9999;
+        background: white;
+        border-radius: 8px;
+        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        padding: 8px;
+      `;
+      fixedContainer.appendChild(profileDownloadBtn);
+      document.body.appendChild(fixedContainer);
+      console.log('⚠️ 使用固定位置显示下载按钮');
+    }
+  }
+}
+
+// 监听URL变化
+function observeUrlChange() {
+  let lastUrl = location.href;
+  new MutationObserver(() => {
+    const url = location.href;
+    if (url !== lastUrl) {
+      lastUrl = url;
+      console.log('URL变化:', url);
+      
+      // 多次重试，确保页面完全加载
+      setTimeout(() => checkAndInjectDownloadButton(), 500);
+      setTimeout(() => checkAndInjectDownloadButton(), 1000);
+      setTimeout(() => checkAndInjectDownloadButton(), 2000);
+    }
+  }).observe(document, { subtree: true, childList: true });
+}
+
 // 直接定义用户预览功能初始化
 function initUserPreviewFeature() {
   if (userPreviewInitialized) {
@@ -100,11 +288,13 @@ function createUserPreviewCard() {
   userPreviewInstance.init();
 }
 
-// 启动用户预览功能
+// 启动所有功能
 initUserPreviewFeature();
-
-// 初始化热评功能
 initHotCommentsFeature();
+initDownloadFeature();
+
+// 监听URL变化
+observeUrlChange();
 
 // 页面加载完成后的增强功能
 window.addEventListener('DOMContentLoaded', () => {
@@ -119,6 +309,14 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     });
     
+    // 页面加载后再次尝试注入下载按钮
+    checkAndInjectDownloadButton();
+    
     console.log('插件增强功能已加载');
   }, 1000);
+  
+  // 额外的重试机制
+  setTimeout(() => {
+    checkAndInjectDownloadButton();
+  }, 3000);
 }); 

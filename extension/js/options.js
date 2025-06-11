@@ -113,13 +113,15 @@ function loadSettings() {
   chrome.storage.sync.get({
     postCount: 10,
     directSidePanel: false,
-    showActionBar: true
+    showActionBar: true,
+    downloadImages: true
   }, function(items) {
     console.log('设置加载完成:', items);
     
     const postCountInput = document.getElementById('postCount');
     const directSidePanelInput = document.getElementById('directSidePanel');
     const showActionBarInput = document.getElementById('showActionBar');
+    const downloadImagesInput = document.getElementById('downloadImages');
     
     if (postCountInput) {
       postCountInput.value = items.postCount;
@@ -135,6 +137,11 @@ function loadSettings() {
       showActionBarInput.checked = items.showActionBar;
       console.log('设置显示操作栏:', items.showActionBar);
     }
+    
+    if (downloadImagesInput) {
+      downloadImagesInput.checked = items.downloadImages;
+      console.log('设置下载图片:', items.downloadImages);
+    }
   });
 }
 
@@ -148,9 +155,10 @@ function handleSaveSettings() {
   const postCountInput = document.getElementById('postCount');
   const directSidePanelInput = document.getElementById('directSidePanel');
   const showActionBarInput = document.getElementById('showActionBar');
+  const downloadImagesInput = document.getElementById('downloadImages');
   const saveButton = document.getElementById('saveSettings');
   
-  if (!postCountInput || !directSidePanelInput || !showActionBarInput) {
+  if (!postCountInput || !directSidePanelInput || !showActionBarInput || !downloadImagesInput) {
     console.error('设置输入元素未找到');
     showStatus('输入元素未找到', 'error');
     return;
@@ -163,11 +171,13 @@ function handleSaveSettings() {
   const postCountRaw = postCountInput.value.trim();
   const directSidePanel = directSidePanelInput.checked;
   const showActionBar = showActionBarInput.checked;
+  const downloadImages = downloadImagesInput.checked;
   
   console.log('准备保存设置:', { 
     postCountRaw, 
     directSidePanel,
-    showActionBar
+    showActionBar,
+    downloadImages
   });
   
   // 验证帖子数量
@@ -194,14 +204,15 @@ function handleSaveSettings() {
   chrome.storage.sync.set({
     postCount: postCount,
     directSidePanel: directSidePanel,
-    showActionBar: showActionBar
+    showActionBar: showActionBar,
+    downloadImages: downloadImages
   }, function() {
     if (chrome.runtime.lastError) {
       console.error('设置保存失败:', chrome.runtime.lastError);
       showStatus('设置保存失败: ' + chrome.runtime.lastError.message, 'error');
       resetSaveButton();
     } else {
-      console.log('设置保存成功:', { postCount, directSidePanel, showActionBar });
+      console.log('设置保存成功:', { postCount, directSidePanel, showActionBar, downloadImages });
       showStatus('设置保存成功！', 'success');
       
       // 重置按钮状态

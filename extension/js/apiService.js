@@ -356,7 +356,7 @@ class ApiService {
   // 获取用户帖子
   async fetchUserPosts(username, limit = 10) {
     try {
-      console.log('开始获取用户帖子:', { username, limit });
+      console.log('开始获取用户帖子 (REST):', { username, limit });
       
       const headers = await this.getAuthHeaders();
       if (!headers['X-Jike-Access-Token'] && !headers['x-jike-access-token']) {
@@ -385,7 +385,7 @@ class ApiService {
       }
 
       const data = await response.json();
-      console.log('用户帖子原始数据:', data);
+      console.log('用户帖子原始数据 (REST):', data);
 
       if (data && data.success && data.data) {
         const posts = data.data
@@ -409,10 +409,10 @@ class ApiService {
 
             return {
               id: post.id,
-              content: post.content || '', // 不截断内容
+              content: post.content || '',
               pictures: post.pictures || [],
-              createdAt: post.actionTime,
-              timeAgo: formatTime(post.actionTime),
+              createdAt: post.actionTime || post.createdAt,
+              timeAgo: formatTime(post.actionTime || post.createdAt),
               likeCount: post.likeCount || 0,
               commentCount: post.commentCount || 0,
               repostCount: post.repostCount || 0,
@@ -424,19 +424,419 @@ class ApiService {
               } : null,
               urlsInText: post.urlsInText || [],
               linkInfo: post.linkInfo || null,
-              type: post.type || 'ORIGINAL_POST'
+              type: post.type || 'ORIGINAL_POST',
+              // 处理转发内容
+              repostTarget: post.target || null,
+              user: post.user || null
             };
           });
         
-        console.log('解析后的用户帖子:', posts);
+        console.log(`解析后的用户帖子 (REST): ${posts.length}条`);
         return posts;
       }
 
+      console.warn('REST API返回格式异常:', data);
       return [];
     } catch (error) {
-      console.error('获取用户帖子时出错:', error);
-      return [];
+      console.error('获取用户帖子时出错 (REST):', error);
+      throw error; // 重新抛出错误，让上层处理
     }
+  }
+
+  // 获取用户帖子（支持分页）
+  async fetchUserPostsWithPagination(username, limit = 20, loadMoreKey = null) {
+    try {
+      console.log('开始获取用户帖子(分页):', { username, limit, loadMoreKey });
+      
+      const headers = await this.getAuthHeaders();
+      if (!headers['X-Jike-Access-Token'] && !headers['x-jike-access-token']) {
+        console.warn('无访问令牌，跳过帖子获取');
+        return { posts: [], hasMore: false, nextLoadMoreKey: null };
+      }
+
+      // 构建请求体
+      const requestBody = {
+        limit: limit,
+        username: username
+      };
+
+      // 如果有loadMoreKey，添加到请求体
+      if (loadMoreKey) {
+        requestBody.loadMoreKey = loadMoreKey;
+      }
+
+      console.log('分页请求参数 (REST):', requestBody);
+
+      const response = await fetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify(requestBody)
+      });
+
+      if (!response.ok) {
+        throw new Error(`获取用户帖子失败: ${response.status}`);
+      }
+
+      const data = await response.json();
+      console.log('分页帖子原始数据 (REST):', data);
+
+      if (data && data.success && data.data) {
+        const posts = data.data.map(post => {
+          return {
+            id: post.id,
+            content: post.content || '',
+            pictures: post.pictures || [],
+            createdAt: post.actionTime || post.createdAt,
+            actionTime: post.actionTime, // 保留actionTime用于可能的备用分页
+            timeAgo: this.formatTimeAgo(post.actionTime || post.createdAt),
+            likeCount: post.likeCount || 0,
+            commentCount: post.commentCount || 0,
+            repostCount: post.repostCount || 0,
+            shareCount: post.shareCount || 0,
+            topic: post.topic ? {
+              content: post.topic.content,
+              id: post.topic.id
+            } : null,
+            urlsInText: post.urlsInText || [],
+            linkInfo: post.linkInfo || null,
+            type: post.type || 'ORIGINAL_POST',
+            repostTarget: post.target || null,
+            user: post.user || null
+          };
+        });
+        
+        console.log(`REST分页获取完成：返回${posts.length}条帖子`);
+        return {
+          posts,
+          hasMore: data.hasMore,
+          nextLoadMoreKey: data.loadMoreKey
+        };
+      }
+
+      return { posts: [], hasMore: false, nextLoadMoreKey: null };
+    } catch (error) {
+      console.error('获取用户帖子(分页)时出错:', error);
+      throw error;
+    }
+  }
+
+  // GraphQL API支持 - 获取用户动态（参考Python代码）
+  async fetchUserFeedsViaGraphQL(username, loadMoreKey = null, limit = 20) {
+    try {
+      console.log('使用GraphQL获取用户动态:', { username, loadMoreKey, limit });
+      
+      const headers = await this.getAuthHeaders();
+      
+      // GraphQL查询，参考Python代码
+      const query = `
+        query UserFeeds($username: String!, $loadMoreKey: JSON) {
+          userProfile(username: $username) {
+            username
+            feeds(loadMoreKey: $loadMoreKey) {
+              ...BasicFeedItem
+              __typename
+            }
+            __typename
+          }
+        }
+
+        ${this.getGraphQLFragments()}
+      `;
+
+      const variables = {
+        username: username
+      };
+
+      if (loadMoreKey) {
+        // 修正：根据Python代码，loadMoreKey应为 { lastId: "..." } 格式
+        // 传入的loadMoreKey是上次API返回的完整对象，我们只取lastId
+        variables.loadMoreKey = { lastId: loadMoreKey.lastId };
+      }
+
+      const requestData = {
+        operationName: "UserFeeds",
+        query: query,
+        variables: variables
+      };
+
+      const response = await fetch('https://web-api.okjike.com/api/graphql', {
+        method: 'POST',
+        headers: {
+          ...headers,
+          'Content-Type': 'application/json',
+          'Accept': '*/*',
+          'Origin': 'https://web.okjike.com',
+          'Referer': 'https://web.okjike.com/',
+          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'
+        },
+        body: JSON.stringify(requestData)
+      });
+
+      if (!response.ok) {
+        throw new Error(`GraphQL请求失败: ${response.status}`);
+      }
+
+      const data = await response.json();
+
+      if (data.errors) {
+        console.error('GraphQL API返回错误:', data.errors);
+        throw new Error(`GraphQL错误: ${data.errors[0].message}`);
+      }
+
+      console.log('GraphQL响应数据:', data);
+
+      if (data && data.data && data.data.userProfile && data.data.userProfile.feeds) {
+        const feedsData = data.data.userProfile.feeds;
+        const posts = feedsData.nodes
+          .filter(node => node.__typename === 'OriginalPost' || node.__typename === 'Repost')
+          .map(node => ({
+            id: node.id,
+            content: node.content || '',
+            pictures: node.pictures || [],
+            createdAt: node.createdAt,
+            timeAgo: this.formatTimeAgo(node.createdAt),
+            likeCount: node.likeCount || 0,
+            commentCount: node.commentCount || 0,
+            repostCount: node.repostCount || 0,
+            shareCount: node.shareCount || 0,
+            liked: node.liked || false,
+            collected: node.collected || false,
+            type: node.__typename === 'Repost' ? 'REPOST' : 'ORIGINAL_POST',
+            topic: node.topic ? {
+              content: node.topic.content,
+              id: node.topic.id
+            } : null,
+            urlsInText: node.urlsInText || [],
+            linkInfo: node.linkInfo || null,
+            user: node.user ? {
+              username: node.user.username,
+              screenName: node.user.screenName,
+              briefIntro: node.user.briefIntro,
+              avatarImage: node.user.avatarImage
+            } : null,
+            // 转发的目标内容
+            repostTarget: node.target || null
+          }));
+
+        console.log(`GraphQL获取到${posts.length}条帖子`);
+        
+        // 关键修正：返回完整的loadMoreKey对象，供下一次迭代使用
+        console.log('GraphQL Page Info:', { 
+            hasNextPage: feedsData.pageInfo.hasNextPage,
+            loadMoreKey: feedsData.pageInfo.loadMoreKey 
+        });
+
+        return {
+          posts,
+          hasNextPage: feedsData.pageInfo.hasNextPage,
+          nextLoadMoreKey: feedsData.pageInfo.loadMoreKey
+        };
+      }
+
+      return { posts: [], hasNextPage: false, nextLoadMoreKey: null };
+    } catch (error) {
+      console.error('GraphQL获取用户动态失败:', error);
+      throw error; // 重新抛出错误，让上层捕获
+    }
+  }
+
+  // 提取GraphQL片段，保持代码整洁
+  getGraphQLFragments() {
+    return `
+      fragment BasicFeedItem on FeedsConnection {
+        pageInfo {
+          loadMoreKey
+          hasNextPage
+          __typename
+        }
+        nodes {
+          ... on MessageEssential {
+            ...FeedMessageFragment
+            __typename
+          }
+          __typename
+        }
+        __typename
+      }
+
+      fragment FeedMessageFragment on MessageEssential {
+        ...EssentialFragment
+        ... on OriginalPost {
+          ...LikeableFragment
+          ...CommentableFragment
+          ...RootMessageFragment
+          ...UserPostFragment
+          ...MessageInfoFragment
+          isPrivate
+          __typename
+        }
+        ... on Repost {
+          ...LikeableFragment
+          ...CommentableFragment
+          ...UserPostFragment
+          ...RepostFragment
+          isPrivate
+          __typename
+        }
+        __typename
+      }
+
+      fragment EssentialFragment on MessageEssential {
+        id
+        type
+        content
+        shareCount
+        repostCount
+        createdAt
+        collected
+        pictures {
+          format
+          watermarkPicUrl
+          picUrl
+          thumbnailUrl
+          smallPicUrl
+          width
+          height
+          __typename
+        }
+        urlsInText {
+          url
+          originalUrl
+          title
+          __typename
+        }
+        __typename
+      }
+
+      fragment LikeableFragment on LikeableMessage {
+        liked
+        likeCount
+        __typename
+      }
+
+      fragment CommentableFragment on CommentableMessage {
+        commentCount
+        __typename
+      }
+
+      fragment RootMessageFragment on RootMessage {
+        topic {
+          id
+          content
+          __typename
+        }
+        __typename
+      }
+
+      fragment UserPostFragment on MessageUserPost {
+        readTrackInfo
+        user {
+          ...TinyUserFragment
+          __typename
+        }
+        __typename
+      }
+
+      fragment TinyUserFragment on UserInfo {
+        avatarImage {
+          thumbnailUrl
+          smallPicUrl
+          picUrl
+          __typename
+        }
+        isSponsor
+        username
+        screenName
+        briefIntro
+        __typename
+      }
+
+      fragment MessageInfoFragment on MessageInfo {
+        video {
+          title
+          type
+          image {
+            picUrl
+            __typename
+          }
+          __typename
+        }
+        linkInfo {
+          originalLinkUrl
+          linkUrl
+          title
+          pictureUrl
+          linkIcon
+          __typename
+        }
+        __typename
+      }
+
+      fragment RepostFragment on Repost {
+        target {
+          ...RepostTargetFragment
+          __typename
+        }
+        targetType
+        __typename
+      }
+
+      fragment RepostTargetFragment on RepostTarget {
+        ... on OriginalPost {
+          id
+          type
+          content
+          pictures {
+            thumbnailUrl
+            __typename
+          }
+          topic {
+            id
+            content
+            __typename
+          }
+          user {
+            ...TinyUserFragment
+            __typename
+          }
+          __typename
+        }
+        ... on Repost {
+          id
+          type
+          content
+          pictures {
+            thumbnailUrl
+            __typename
+          }
+          user {
+            ...TinyUserFragment
+            __typename
+          }
+          __typename
+        }
+        __typename
+      }
+    `;
+  }
+
+  // 格式化时间
+  formatTimeAgo(timeStr) {
+    if (!timeStr) return '未知时间';
+    const date = new Date(timeStr);
+    const now = new Date();
+    const diff = now - date;
+    const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+    const hours = Math.floor(diff / (1000 * 60 * 60));
+    const minutes = Math.floor(diff / (1000 * 60));
+    
+    if (days > 0) return `${days}天前`;
+    if (hours > 0) return `${hours}小时前`;
+    if (minutes > 0) return `${minutes}分钟前`;
+    return '刚刚';
   }
 
   // 获取帖子评论

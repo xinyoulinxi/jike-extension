@@ -45,13 +45,18 @@ document.addEventListener('DOMContentLoaded', function() {
   // 初始化工具栏显示状态
   initializeToolbarVisibility();
   
+  // 初始化下载器
+  const postDownloader = new PostDownloader();
+  
   const refreshBtn = document.getElementById('refreshBtn');
   const homeBtn = document.getElementById('homeBtn');
+  const downloadBtn = document.getElementById('downloadBtn');
   const iframe = document.getElementById('jikeIframe');
   
   console.log('工具栏按钮初始化:', {
     refreshBtn: !!refreshBtn,
     homeBtn: !!homeBtn,
+    downloadBtn: !!downloadBtn,
     iframe: !!iframe
   });
   
@@ -98,6 +103,53 @@ document.addEventListener('DOMContentLoaded', function() {
         homeBtn.style.pointerEvents = 'auto';
         homeBtn.style.opacity = '1';
       }, 1500);
+    });
+  }
+  
+  // 下载按钮事件
+  if (downloadBtn) {
+    downloadBtn.addEventListener('click', function() {
+      console.log('点击下载按钮');
+      
+      try {
+        // 尝试从iframe获取当前URL
+        let currentUrl = '';
+        try {
+          currentUrl = iframe.contentWindow.location.href;
+        } catch (e) {
+          // 跨域限制，使用iframe的src
+          currentUrl = iframe.src;
+        }
+        
+        console.log('当前iframe URL:', currentUrl);
+        
+        // 检查是否在用户主页
+        const userMatch = currentUrl.match(/\/u\/([^\/\?]+)/);
+        if (userMatch) {
+          const username = userMatch[1];
+          console.log('检测到用户主页，用户名:', username);
+          
+          // 添加加载状态
+          downloadBtn.style.pointerEvents = 'none';
+          downloadBtn.style.opacity = '0.6';
+          
+          // 显示下载选项
+          postDownloader.showDownloadOptions(username, true);
+          
+          // 2秒后恢复按钮状态
+          setTimeout(() => {
+            downloadBtn.style.pointerEvents = 'auto';
+            downloadBtn.style.opacity = '1';
+          }, 2000);
+          
+        } else {
+          alert('请先导航到用户主页 (web.okjike.com/u/用户名)');
+        }
+        
+      } catch (error) {
+        console.error('下载功能出错:', error);
+        alert('下载功能暂时不可用，请稍后再试');
+      }
     });
   }
 });

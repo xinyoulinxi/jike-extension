@@ -24,9 +24,10 @@
         "js/uiRenderer.js",
         "js/userPreview.js",
         "js/hotComments.js",
+        "js/postDownloader.js",
         "js/content.js"
       ],
-      "css": ["css/userPreview.css", "css/hotComments.css"],
+      "css": ["css/userPreview.css", "css/hotComments.css", "css/postDownloader.css"],
       "run_at": "document_end",
       "all_frames": true
     }

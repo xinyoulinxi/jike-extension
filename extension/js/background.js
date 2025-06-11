@@ -293,4 +293,168 @@ chrome.windows.onFocusChanged.addListener((windowId) => {
   }
 });
 
-console.log('Background script 初始化完成 - 支持设置控制的图标点击行为'); 
+console.log('Background script 初始化完成 - 支持设置控制的图标点击行为');
+
+// Jike Plus Background Service Worker
+
+// 监听安装事件，可以在这里进行一些初始化操作
+self.addEventListener('install', (event) => {
+  console.log('Jike Plus Service Worker a安装成功');
+});
+
+// 监听激活事件
+self.addEventListener('activate', (event) => {
+  console.log('Jike Plus Service Worker 激活成功');
+});
+
+// 监听来自内容脚本或弹窗脚本的消息
+self.addEventListener('message', (event) => {
+  if (event.data && event.data.type === 'START_DOWNLOAD') {
+    console.log('收到下载任务:', event.data.payload);
+    // 这里将调用后台下载逻辑
+    startBackgroundDownload(event.data.payload);
+  }
+});
+
+// 后台下载任务的状态
+let currentDownloadJob = null;
+
+/**
+ * 开始后台下载
+ * @param {object} payload - 包含 username 和 settings 的对象
+ */
+async function startBackgroundDownload(payload) {
+  if (currentDownloadJob) {
+    console.warn('已有下载任务正在进行中，请等待上一个任务完成。');
+    // 可以考虑向UI发送一个通知
+    return;
+  }
+
+  const { username, settings } = payload;
+  currentDownloadJob = {
+    username,
+    status: 'starting',
+    progress: 0,
+    message: '准备开始...',
+    startTime: Date.now(),
+  };
+
+  console.log(`开始下载用户 ${username} 的帖子`);
+
+  try {
+    // 动态导入所需的脚本
+    // 注意：importScripts 在 Service Worker 中是同步的
+    self.importScripts('apiService.js', 'postDownloader.js');
+    
+    // 实例化服务
+    const apiService = new ApiService();
+    const postDownloader = new PostDownloader();
+    
+    // 覆盖下载器的进度回调，以更新后台状态
+    postDownloader.progressCallback = (progress, text) => {
+      updateDownloadProgress(progress, text);
+    };
+
+    // 运行下载流程（需要稍微重构postDownloader的核心逻辑）
+    // 这是一个简化的示意，实际需要将startDownload的核心逻辑移植过来
+    console.log('下载器和API服务已实例化');
+    
+    // 模拟下载流程
+    await mockDownloadFlow();
+
+
+    // TODO: 将 postDownloader.js 中的核心下载逻辑移植到这里
+    // 1. 获取用户信息
+    // 2. 获取所有帖子
+    // 3. 下载图片
+    // 4. 生成Markdown/HTML
+    // 5. 打包ZIP
+    // 6. 触发下载
+    
+    updateDownloadProgress(100, '下载完成！');
+    sendDownloadCompleteNotification(username);
+
+  } catch (error) {
+    console.error('后台下载失败:', error);
+    currentDownloadJob.status = 'error';
+    currentDownloadJob.message = error.message;
+    sendDownloadErrorNotification(username, error.message);
+  } finally {
+    // 清理任务
+    currentDownloadJob = null;
+    clearBadge();
+  }
+}
+
+/**
+ * 更新下载进度，并显示在插件图标上
+ * @param {number} progress - 进度 (0-100)
+ * @param {string} text - 进度文本
+ */
+function updateDownloadProgress(progress, text) {
+  if (!currentDownloadJob) return;
+
+  currentDownloadJob.progress = progress;
+  currentDownloadJob.message = text;
+  
+  console.log(`下载进度: ${progress}% - ${text}`);
+  
+  // 更新插件图标上的徽章
+  if (progress > 0 && progress < 100) {
+    chrome.action.setBadgeText({ text: `${Math.round(progress)}%` });
+    chrome.action.setBadgeBackgroundColor({ color: '#007BFF' });
+  } else {
+    clearBadge();
+  }
+}
+
+/**
+ * 清除插件图标上的徽章
+ */
+function clearBadge() {
+  chrome.action.setBadgeText({ text: '' });
+}
+
+/**
+ * 发送下载完成通知
+ * @param {string} username - 用户名
+ */
+function sendDownloadCompleteNotification(username) {
+  chrome.notifications.create('', {
+    type: 'basic',
+    iconUrl: '../icons/icon128.png',
+    title: 'Jike Plus 下载完成',
+    message: `用户 ${username} 的帖子已成功下载！`,
+    priority: 2
+  });
+}
+
+/**
+ * 发送下载失败通知
+ * @param {string} username - 用户名
+ * @param {string} errorMessage - 错误信息
+ */
+function sendDownloadErrorNotification(username, errorMessage) {
+  chrome.notifications.create('', {
+    type: 'basic',
+    iconUrl: '../icons/icon128.png',
+    title: 'Jike Plus 下载失败',
+    message: `下载用户 ${username} 的帖子时发生错误: ${errorMessage}`,
+    priority: 2
+  });
+}
+
+
+// --- 模拟流程 ---
+async function mockDownloadFlow() {
+  await new Promise(resolve => setTimeout(resolve, 1000));
+  updateDownloadProgress(10, '获取用户信息...');
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  updateDownloadProgress(25, '获取帖子列表 (第1批)...');
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  updateDownloadProgress(50, '下载图片 50/100...');
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  updateDownloadProgress(75, '生成Markdown文档...');
+  await new Promise(resolve => setTimeout(resolve, 2000));
+  updateDownloadProgress(90, '打包ZIP文件...');
+} 

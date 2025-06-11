@@ -1,0 +1,301 @@
+/* 下载功能样式 */
+
+/* 下载模态框 */
+.download-modal {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 100%;
+  background-color: rgba(0, 0, 0, 0.5);
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  z-index: 10000;
+  backdrop-filter: blur(4px);
+}
+
+.download-modal-content {
+  background: white;
+  border-radius: 16px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  max-width: 480px;
+  width: 90%;
+  max-height: 80vh;
+  overflow: hidden;
+  animation: modalSlideIn 0.3s ease-out;
+}
+
+@keyframes modalSlideIn {
+  from {
+    opacity: 0;
+    transform: translateY(-30px) scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.download-modal-header {
+  padding: 24px 24px 16px;
+  border-bottom: 1px solid #f0f0f0;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+
+.download-modal-header h3 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 600;
+  color: #1a1a1a;
+}
+
+.download-modal-close {
+  background: none;
+  border: none;
+  font-size: 24px;
+  color: #666;
+  cursor: pointer;
+  padding: 4px;
+  border-radius: 6px;
+  transition: all 0.2s ease;
+}
+
+.download-modal-close:hover {
+  background-color: #f5f5f5;
+  color: #333;
+}
+
+.download-modal-body {
+  padding: 24px;
+}
+
+.download-modal-body p {
+  margin: 0 0 20px 0;
+  color: #555;
+  font-size: 16px;
+}
+
+/* 下载选项按钮 */
+.download-options {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+.download-option-btn {
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 16px 24px;
+  font-size: 16px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.3s ease;
+  position: relative;
+  overflow: hidden;
+}
+
+.download-option-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.3);
+}
+
+.download-option-btn:active {
+  transform: translateY(0);
+}
+
+.download-option-btn::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: -100%;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.2), transparent);
+  transition: left 0.5s;
+}
+
+.download-option-btn:hover::before {
+  left: 100%;
+}
+
+/* 下载设置 */
+.download-settings {
+  border-top: 1px solid #f0f0f0;
+  padding-top: 20px;
+}
+
+.download-setting-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  cursor: pointer;
+  padding: 8px 0;
+}
+
+.download-setting-item input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: #667eea;
+  cursor: pointer;
+}
+
+.download-setting-item span {
+  color: #555;
+  font-size: 14px;
+  user-select: none;
+}
+
+/* 进度条样式 */
+.download-progress {
+  padding: 24px;
+  text-align: center;
+}
+
+.progress-bar {
+  width: 100%;
+  height: 8px;
+  background-color: #f0f0f0;
+  border-radius: 4px;
+  overflow: hidden;
+  margin-bottom: 16px;
+}
+
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  width: 0%;
+  transition: width 0.3s ease;
+  border-radius: 4px;
+}
+
+.progress-text {
+  color: #555;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+/* 侧边栏下载按钮 */
+.toolbar-btn.download {
+  position: relative;
+}
+
+.toolbar-btn.download::before {
+  background: linear-gradient(135deg, #667eea, #764ba2);
+}
+
+.toolbar-btn.download:hover::before {
+  opacity: 1;
+}
+
+.toolbar-btn.download:hover svg {
+  color: white;
+  transform: scale(1.1);
+}
+
+/* 个人页面下载按钮 */
+.profile-download-btn {
+  position: fixed;
+  top: 80px;
+  right: 20px;
+  z-index: 1000;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  color: white;
+  border: none;
+  border-radius: 12px;
+  padding: 12px 20px;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 4px 15px rgba(102, 126, 234, 0.3);
+  transition: all 0.3s ease;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.profile-download-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 8px 25px rgba(102, 126, 234, 0.4);
+}
+
+.profile-download-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* 暗色模式支持 */
+@media (prefers-color-scheme: dark) {
+  .download-modal-content {
+    background: #2a2a2c;
+    color: #f5f5f7;
+  }
+  
+  .download-modal-header {
+    border-bottom-color: #404040;
+  }
+  
+  .download-modal-header h3 {
+    color: #f5f5f7;
+  }
+  
+  .download-modal-close {
+    color: #ababab;
+  }
+  
+  .download-modal-close:hover {
+    background-color: #404040;
+    color: #f5f5f7;
+  }
+  
+  .download-modal-body p {
+    color: #ababab;
+  }
+  
+  .download-setting-item span {
+    color: #ababab;
+  }
+  
+  .progress-text {
+    color: #ababab;
+  }
+  
+  .progress-bar {
+    background-color: #404040;
+  }
+  
+  .download-settings {
+    border-top-color: #404040;
+  }
+}
+
+/* 响应式设计 */
+@media (max-width: 768px) {
+  .download-modal-content {
+    width: 95%;
+    margin: 20px;
+  }
+  
+  .download-modal-header,
+  .download-modal-body,
+  .download-progress {
+    padding: 16px;
+  }
+  
+  .download-option-btn {
+    padding: 14px 20px;
+    font-size: 15px;
+  }
+  
+  .profile-download-btn {
+    top: 60px;
+    right: 10px;
+    padding: 10px 16px;
+    font-size: 13px;
+  }
+} 

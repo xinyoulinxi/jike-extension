@@ -141,6 +141,14 @@
       transform: scale(1.1);
     }
     
+    .toolbar-btn.download::before {
+      background: linear-gradient(135deg, #667eea, #764ba2);
+    }
+    
+    .toolbar-btn.download:hover svg {
+      transform: scale(1.1);
+    }
+    
     /* 隐藏Chrome侧边栏的固定按钮 */
     ::-webkit-scrollbar {
       display: none;
@@ -159,6 +167,7 @@
       user-select: none;
     }
   </style>
+  <link rel="stylesheet" href="../css/postDownloader.css">
 </head>
 <body>
   <div class="sidepanel-container">
@@ -177,6 +186,13 @@
           <polyline points="9,22 9,12 15,12 15,22"></polyline>
         </svg>
       </button>
+      <button class="toolbar-btn download" id="downloadBtn" title="下载用户帖子">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+          <polyline points="7,10 12,15 17,10"></polyline>
+          <line x1="12" y1="15" x2="12" y2="3"></line>
+        </svg>
+      </button>
     </div>
     
     <iframe class="sidepanel-iframe" id="jikeIframe" src="https://web.okjike.com" 
@@ -185,6 +201,8 @@
     </iframe>
   </div>
 
+  <script src="../js/apiService.js"></script>
+  <script src="../js/postDownloader.js"></script>
   <script src="../js/sidepanel.js"></script>
 </body>
 </html> 

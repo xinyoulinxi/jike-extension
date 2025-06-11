@@ -273,6 +273,19 @@ class HotComments {
       return { startDate, endDate };
     }
 
+    // 格式: 2021/11/21 或 YYYY/MM/DD
+    const yearMonthDayMatch = timeString.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+    if (yearMonthDayMatch) {
+      const year = parseInt(yearMonthDayMatch[1]);
+      const month = parseInt(yearMonthDayMatch[2]) - 1;
+      const day = parseInt(yearMonthDayMatch[3]);
+      
+      startDate = new Date(year, month, day, 0, 0, 0, 0);
+      endDate = new Date(year, month, day, 23, 59, 59, 999);
+      
+      return { startDate, endDate };
+    }
+
     console.warn('无法解析的时间格式:', timeString);
     return null;
   }
@@ -403,8 +416,9 @@ class HotComments {
       return;
     }
 
-    listElement.innerHTML = comments.map(comment => {
+    listElement.innerHTML = comments.map((comment, index) => {
       const likedClass = comment.liked ? 'liked' : '';
+      const bestCommentBadge = index === 0 && comment.likeCount > 0 ? '<span class="best-comment-badge">置顶</span>' : '';
       return `
       <div class="hot-comment-item">
         <div class="comment-user">
@@ -412,6 +426,7 @@ class HotComments {
             <img class="comment-avatar" src="${comment.user.avatar}" alt="${comment.user.screenName}" onerror="this.src='data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iMjQiIGhlaWdodD0iMjQiIHZpZXdCb3g9IjAgMCAyNCAyNCIgZmlsbD0ibm9uZSIgeG1sbnM9Imh0dHA6Ly93d3cudzMub3JnLzIwMDAvc3ZnIj4KPGNpcmNsZSBjeD0iMTIiIGN5PSIxMiIgcj0iMTAiIGZpbGw9IiNmMGYwZjAiLz4KPHBhdGggZD0iTTEyIDEyYzIuMjA5IDAgNC0xLjc5MSA0LTRzLTEuNzkxLTQtNC00LTQgMS43OTEtNCA0IDEuNzkxIDQgNCA0eiIgZmlsbD0iI2NjYyIvPgo8cGF0aCBkPSJNNCAyMGMwLTQgMy42LTggOC04czggNCA4IDgiIGZpbGw9IiNjY2MiLz4KPC9zdmc+'">
           </a>
           <a href="/u/${comment.user.username}" target="_blank" class="comment-username">${comment.user.screenName}</a>
+          ${bestCommentBadge}
           <div class="comment-likes ${likedClass}" 
                data-comment-id="${comment.id}" 
                data-target-type="${comment.targetType || 'ORIGINAL_POST'}" 
@@ -436,14 +451,6 @@ class HotComments {
   }
 
   handleCommentClick(event) {
-    const imageLink = event.target.closest('.comment-image-link');
-    if (imageLink) {
-        event.preventDefault();
-        event.stopPropagation();
-        this.showLightbox(imageLink.href);
-        return;
-    }
-
     // 阻止链接跳转和预览
     if (event.target.closest('.comment-user a')) {
         event.stopPropagation();
@@ -454,6 +461,14 @@ class HotComments {
     if (likeButton) {
         event.stopPropagation();
         this.handleLike(likeButton);
+        return;
+    }
+    
+    const imageLink = event.target.closest('.comment-image-link');
+    if (imageLink) {
+        event.preventDefault();
+        event.stopPropagation();
+        this.showLightbox(imageLink.href);
     }
   }
 
