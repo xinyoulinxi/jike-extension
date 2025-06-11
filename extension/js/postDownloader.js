@@ -361,32 +361,32 @@ class PostDownloader {
     modal.innerHTML = `
       <div class="download-modal-content">
         <div class="download-modal-header">
-          <h3>📥 下载用户帖子</h3>
+          <h3>下载用户帖子</h3>
           <button class="download-modal-close">&times;</button>
         </div>
         <div class="download-modal-body">
           <p>请选择下载数量：</p>
           <div class="download-options">
-            <button class="download-option-btn" data-count="10">📄 最近 10 条</button>
-            <button class="download-option-btn" data-count="50">📋 最近 50 条</button>
-            <button class="download-option-btn" data-count="all">📚 所有帖子</button>
+            <button class="download-option-btn" data-count="10">最近 10 条</button>
+            <button class="download-option-btn" data-count="50">最近 50 条</button>
+            <button class="download-option-btn" data-count="all">所有帖子</button>
           </div>
           <div class="download-settings">
             <label class="download-setting-item">
               <input type="checkbox" id="downloadImagesCheck" ${this.downloadSettings.downloadImages ? 'checked' : ''}>
-              <span>🖼️ 下载图片并打包为ZIP</span>
+              <span>下载图片并打包为ZIP</span>
             </label>
             <label class="download-setting-item">
               <input type="checkbox" id="useGraphQLCheck" ${this.downloadSettings.useGraphQL ? 'checked' : ''}>
-              <span>⚡ 使用GraphQL API（更快但可能不稳定）</span>
+              <span>使用GraphQL API（更快但可能不稳定）</span>
             </label>
             <label class="download-setting-item">
               <input type="checkbox" id="generateHTMLCheck" ${this.downloadSettings.generateHTML ? 'checked' : ''}>
-              <span>🌐 同时生成HTML版本</span>
+              <span>同时生成HTML版本</span>
             </label>
           </div>
           <div class="download-note" style="margin-top: 15px; padding: 10px; background: #f8f9fa; border-radius: 4px; font-size: 12px; color: #666;">
-            💡 提示：如果GraphQL下载失败，系统会自动切换到REST API
+            提示：如果GraphQL下载失败，系统会自动切换到REST API
           </div>
         </div>
         <div class="download-progress" style="display: none;">
@@ -476,11 +476,11 @@ class PostDownloader {
 
     try {
       // 第一步：获取用户信息
-      this.progressCallback(5, '📋 获取用户信息...');
+      this.progressCallback(5, '获取用户信息...');
       const userInfo = await this.apiService.fetchUserData(username);
       
       // 第二步：获取帖子
-      this.progressCallback(10, '📡 获取帖子列表...');
+      this.progressCallback(10, '获取帖子列表...');
       let posts = [];
       
       if (count === 'all') {
@@ -489,13 +489,13 @@ class PostDownloader {
         // 优先尝试GraphQL，失败时降级到REST
         if (this.downloadSettings.useGraphQL) {
           try {
-            this.progressCallback(15, '📡 尝试GraphQL API...');
+            this.progressCallback(15, '尝试GraphQL API...');
             const result = await this.apiService.fetchUserFeedsViaGraphQL(username, null, parseInt(count));
             posts = result.posts || [];
             console.log(`GraphQL成功获取${posts.length}条帖子`);
           } catch (error) {
             console.warn('GraphQL失败，降级到REST API:', error.message);
-            this.progressCallback(15, '📡 GraphQL失败，切换到REST API...');
+            this.progressCallback(15, 'GraphQL失败，切换到REST API...');
             posts = await this.apiService.fetchUserPosts(username, parseInt(count));
             console.log(`REST API成功获取${posts.length}条帖子`);
           }
@@ -517,23 +517,23 @@ class PostDownloader {
       // 第三步：处理图片（如果需要）
       let downloadedImages = [];
       if (this.downloadSettings.downloadImages) {
-        this.progressCallback(40, '🖼️ 处理图片...');
+        this.progressCallback(40, '处理图片...');
         downloadedImages = await this.processImages(posts);
       }
 
       // 第四步：生成markdown
-      this.progressCallback(70, '📝 生成Markdown文档...');
+      this.progressCallback(70, '生成Markdown文档...');
       const markdown = await this.generateMarkdown(userInfo, posts, username);
 
       // 第五步：生成HTML（如果需要）
       let htmlContent = '';
       if (this.downloadSettings.generateHTML) {
-        this.progressCallback(80, '🌐 生成HTML文档...');
+        this.progressCallback(80, '生成HTML文档...');
         htmlContent = await this.generateHTML(userInfo, posts, username);
       }
 
       // 第六步：创建并下载包
-      this.progressCallback(90, '📦 打包文件...');
+      this.progressCallback(90, '打包文件...');
       if (this.downloadSettings.downloadImages && downloadedImages.length > 0) {
         await this.downloadAsZip(markdown, htmlContent, username, downloadedImages, userInfo);
       } else {
@@ -543,7 +543,7 @@ class PostDownloader {
         }
       }
 
-      this.progressCallback(100, '✅ 下载完成！');
+      this.progressCallback(100, '下载完成！');
       
       // 显示统计信息
       setTimeout(() => {
@@ -554,7 +554,7 @@ class PostDownloader {
       console.error('下载失败:', error);
       progressText.innerHTML = `
         <div style="color: #ff4444; text-align: center;">
-          <div style="font-weight: bold; margin-bottom: 8px;">❌ 下载失败</div>
+          <div style="font-weight: bold; margin-bottom: 8px;">下载失败</div>
           <div style="font-size: 14px; margin-bottom: 10px;">${error.message}</div>
           <div style="font-size: 12px; color: #666;">
             建议：尝试关闭GraphQL选项，或稍后重试
@@ -564,7 +564,7 @@ class PostDownloader {
       
       // 添加重试按钮
       const retryBtn = document.createElement('button');
-      retryBtn.textContent = '🔄 重试';
+      retryBtn.textContent = '重试';
       retryBtn.style.cssText = `
         background: #007bff; color: white; border: none; padding: 8px 16px; 
         border-radius: 4px; cursor: pointer; margin-top: 10px;
@@ -599,24 +599,18 @@ class PostDownloader {
     const statsPreview = modal.querySelector('.stats-preview');
     
     if (progressText && statsPreview) {
-      progressText.innerHTML = `
-        <div style="text-align: center; color: #28a745; font-weight: bold; margin-bottom: 10px;">
-          ✅ 下载完成！
-        </div>
-      `;
-      
       statsPreview.innerHTML = `
         <div style="background: #f8f9fa; border-radius: 8px; padding: 15px; text-align: left; font-size: 13px; line-height: 1.6;">
-          <div style="font-weight: bold; margin-bottom: 10px; color: #333;">📊 下载统计</div>
+          <div style="font-weight: bold; margin-bottom: 10px; color: #333;">下载统计</div>
           <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px;">
-            <div>📄 总帖子数: <strong>${this.stats.totalPosts}</strong></div>
-            <div>📝 原创帖子: <strong>${this.stats.originalPosts}</strong></div>
-            <div>🔄 转发帖子: <strong>${this.stats.reposts}</strong></div>
-            <div>👍 总点赞数: <strong>${this.stats.totalLikes}</strong></div>
-            <div>💬 总评论数: <strong>${this.stats.totalComments}</strong></div>
-            <div>🔄 总转发数: <strong>${this.stats.totalReposts}</strong></div>
-            <div>📤 总分享数: <strong>${this.stats.totalShares}</strong></div>
-            <div>🖼️ 图片数量: <strong>${this.stats.totalImages}</strong></div>
+            <div>总帖子数: <strong>${this.stats.totalPosts}</strong></div>
+            <div>原创帖子: <strong>${this.stats.originalPosts}</strong></div>
+            <div>转发帖子: <strong>${this.stats.reposts}</strong></div>
+            <div>总点赞数: <strong>${this.stats.totalLikes}</strong></div>
+            <div>总评论数: <strong>${this.stats.totalComments}</strong></div>
+            <div>总转发数: <strong>${this.stats.totalReposts}</strong></div>
+            <div>总分享数: <strong>${this.stats.totalShares}</strong></div>
+            <div>图片数量: <strong>${this.stats.totalImages}</strong></div>
           </div>
         </div>
       `;
@@ -816,8 +810,8 @@ class PostDownloader {
     if (modal) {
       const statsPreview = modal.querySelector('.stats-preview');
       if (statsPreview) {
-        statsPreview.innerHTML = `
-          📊 ${tempStats.totalPosts}条帖子 | 👍 ${tempStats.totalLikes} | 💬 ${tempStats.totalComments} | 🔄 ${tempStats.totalReposts} | 🖼️ ${tempStats.totalImages}张图片
+      statsPreview.innerHTML = `
+          ${tempStats.totalPosts}条帖子 | ${tempStats.totalLikes}点赞 | ${tempStats.totalComments}评论 | ${tempStats.totalReposts}转发 | ${tempStats.totalImages}张图片
         `;
       }
     }
@@ -1351,6 +1345,66 @@ class PostDownloader {
             margin-bottom: 20px;
         }
         
+        .search-group {
+            margin-bottom: 20px;
+        }
+        
+        .search-box {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        
+        .search-input {
+            width: 100%;
+            padding: 12px 40px 12px 16px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 14px;
+            color: var(--text-color);
+            background: linear-gradient(135deg, #ffffff, #f8f9ff);
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 4px rgba(106, 90, 205, 0.1);
+        }
+        
+        .search-input:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 4px rgba(106, 90, 205, 0.15), 0 4px 12px rgba(106, 90, 205, 0.2);
+            background: linear-gradient(135deg, #ffffff, #f0f0ff);
+        }
+        
+        .search-input::placeholder {
+            color: #999;
+        }
+        
+        .search-clear {
+            position: absolute;
+            right: 12px;
+            background: none;
+            border: none;
+            color: #999;
+            font-size: 18px;
+            cursor: pointer;
+            padding: 4px;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+        
+        .search-clear:hover {
+            background: #f0f0f0;
+            color: #666;
+        }
+        
+        .search-clear.show {
+            display: flex;
+        }
+        
         .filter-title {
             font-size: 1em;
             font-weight: 600;
@@ -1360,35 +1414,104 @@ class PostDownloader {
             padding-bottom: 8px;
         }
         
-        .filter-list {
-            list-style: none;
-            padding: 0;
-            margin: 0;
-            max-height: 150px;
-            overflow-y: auto;
-        }
-        
-        .filter-item {
-            padding: 6px 10px;
+        .filter-select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e9ecef;
+            border-radius: 8px;
+            font-size: 14px;
+            color: var(--text-color);
+            background: linear-gradient(135deg, #ffffff, #f8f9ff);
             cursor: pointer;
-            border-radius: 6px;
-            font-size: 0.9em;
-            color: var(--subtle-text-color);
-            transition: all 0.2s ease;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            margin-bottom: 2px;
+            transition: all 0.3s ease;
+            appearance: none;
+            background-image: url("data:image/svg+xml;charset=UTF-8,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236a5acd' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3e%3cpolyline points='6,9 12,15 18,9'%3e%3c/polyline%3e%3c/svg%3e");
+            background-repeat: no-repeat;
+            background-position: right 12px center;
+            background-size: 16px;
+            padding-right: 40px;
+            box-shadow: 0 2px 4px rgba(106, 90, 205, 0.1);
         }
         
-        .filter-item:hover {
-            background: var(--background-color);
+        .filter-select:hover {
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 3px rgba(106, 90, 205, 0.1), 0 4px 12px rgba(106, 90, 205, 0.15);
+            background: linear-gradient(135deg, #ffffff, #f0f0ff);
+        }
+        
+        .filter-select:focus {
+            outline: none;
+            border-color: var(--primary-color);
+            box-shadow: 0 0 0 4px rgba(106, 90, 205, 0.15), 0 4px 12px rgba(106, 90, 205, 0.2);
+            background: linear-gradient(135deg, #ffffff, #f0f0ff);
+        }
+        
+        .filter-select option {
+            padding: 12px 16px;
+            background: white;
+            color: var(--text-color);
+            font-size: 14px;
+            border-bottom: 1px solid #f0f0f0;
+            transition: background-color 0.2s ease;
+        }
+        
+        .filter-select option:first-child {
+            font-weight: 600;
             color: var(--primary-color);
         }
         
-        .filter-item.active {
+        .filter-select option:hover {
+            background: var(--primary-color-light);
+            color: var(--primary-color);
+        }
+        
+        .filter-select option:checked {
             background: var(--primary-color);
             color: white;
+            font-weight: 500;
+        }
+        
+        .filter-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+        
+        .clear-filters-btn {
+            flex: 1;
+            padding: 10px 16px;
+            background: linear-gradient(135deg, #ff6b6b, #ff5252);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 13px;
+            font-weight: 500;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            box-shadow: 0 2px 8px rgba(255, 107, 107, 0.3);
+        }
+        
+        .clear-filters-btn:hover {
+            background: linear-gradient(135deg, #ff5252, #f44336);
+            transform: translateY(-1px);
+            box-shadow: 0 4px 12px rgba(255, 107, 107, 0.4);
+        }
+        
+        .clear-filters-btn:active {
+            transform: translateY(0);
+            box-shadow: 0 2px 6px rgba(255, 107, 107, 0.3);
+        }
+        
+        .filter-status {
+            padding: 8px 12px;
+            background: rgba(106, 90, 205, 0.1);
+            border-radius: 6px;
+            font-size: 12px;
+            color: var(--primary-color);
+            text-align: center;
+            margin-bottom: 15px;
             font-weight: 500;
         }
         
@@ -1404,244 +1527,145 @@ class PostDownloader {
         
         .post:hover {
             transform: translateY(-2px);
-            box-shadow: 0 8px 20px rgba(0,0,0,0.1);
+            box-shadow: 0 8px 25px rgba(0,0,0,0.12);
         }
         
-        .post.hidden { display: none; }
-        
         .post-header {
-            padding: 20px 25px;
-            background: rgba(106, 90, 205, 0.05);
-            border-bottom: 1px solid var(--border-color);
+            padding: 20px 20px 0;
             display: flex;
             justify-content: space-between;
-            align-items: center;
+            align-items: flex-start;
+            gap: 15px;
         }
         
         .post-header h3 {
             margin: 0;
-            font-size: 1em;
-            font-weight: 400;
-            color: var(--subtle-text-color);
+            color: var(--text-color);
+            font-size: 1.1em;
+            font-weight: 600;
         }
         
         .post-badges {
             display: flex;
             gap: 8px;
-        }
-        
-        .type-badge, .topic-tag {
-            padding: 4px 8px;
-            border-radius: 12px;
-            font-size: 0.85em;
-            font-weight: 500;
+            flex-shrink: 0;
         }
         
         .type-badge {
-            background: var(--primary-color-light);
-            color: var(--primary-color);
+            background: var(--primary-color);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: 500;
         }
         
         .topic-tag {
-            background: #e8f5e8;
-            color: #2d5a2d;
+            background: var(--primary-color-light);
+            color: var(--primary-color);
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.75em;
+            font-weight: 500;
         }
         
         .post-content {
-            padding: 25px;
-            font-size: 1.05em;
-        }
-        
-        .post-content p {
-            margin: 0 0 1em 0;
+            padding: 15px 20px;
             line-height: 1.6;
         }
         
-        .post-content p:last-child {
-            margin-bottom: 0;
+        .post-content p {
+            margin: 0 0 15px 0;
+            color: var(--text-color);
         }
         
         .repost-content {
-            border-left: 3px solid var(--primary-color-light);
+            margin-top: 15px;
             padding: 15px;
-            margin: 20px 0;
-            background: #f8f9ff;
-            border-radius: 0 8px 8px 0;
-            color: var(--subtle-text-color);
-            font-style: italic;
-        }
-        
-        /* 九宫格图片样式 */
-        .post-images {
-            margin: 20px 0;
-            display: grid;
-            gap: 8px;
+            background: var(--background-color);
             border-radius: 8px;
-            overflow: hidden;
+            border-left: 3px solid var(--primary-color);
         }
         
-        .post-images.single-image {
-            grid-template-columns: 1fr;
-            max-width: 400px;
-        }
-        
-        .post-images.two-images {
-            grid-template-columns: 1fr 1fr;
-        }
-        
-        .post-images.three-images {
-            grid-template-columns: 1fr 1fr 1fr;
-        }
-        
-        .post-images.four-images {
-            grid-template-columns: 1fr 1fr;
-            grid-template-rows: 1fr 1fr;
-        }
-        
-        .post-images.many-images {
-            grid-template-columns: 1fr 1fr 1fr;
-        }
-        
-        .post-image-item {
-            width: 100%;
-            height: 150px;
-            object-fit: cover;
-            cursor: pointer;
-            transition: all 0.3s ease;
-            border-radius: 4px;
-        }
-        
-        .post-images.single-image .post-image-item {
-            height: 300px;
-        }
-        
-        .post-image-item:hover {
-            transform: scale(1.02);
-            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        .repost-content strong {
+            color: var(--primary-color);
         }
         
         .post-stats {
-            padding: 15px 25px;
-            background: var(--background-color);
+            padding: 15px 20px;
             border-top: 1px solid var(--border-color);
             display: flex;
             align-items: center;
             gap: 20px;
-            font-size: 0.9em;
-            color: var(--subtle-text-color);
+            background: rgba(0,0,0,0.02);
         }
         
         .stat-item {
-            display: inline-flex;
+            display: flex;
             align-items: center;
             gap: 6px;
+            color: var(--subtle-text-color);
+            font-size: 0.9em;
         }
         
         .stat-icon {
             width: 16px;
             height: 16px;
-            display: inline-block;
-            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
         }
         
         .stat-icon svg {
-            width: 100%;
-            height: 100%;
-            display: block;
+            width: 14px;
+            height: 14px;
         }
         
-        .stat-icon.like svg path {
-            fill: #ff6b6b;
+        .stat-icon.like {
+            color: #ff6b6b;
         }
         
-        .stat-icon.comment svg path {
-            stroke: #666;
+        .stat-icon.comment {
+            color: #4ecdc4;
         }
         
-        .stat-icon.repost svg path {
-            stroke: #4ecdc4;
+        .stat-icon.repost {
+            color: #45b7d1;
         }
         
-        .stat-icon.share svg path {
-            fill: #666;
+        .stat-icon.share {
+            color: #96ceb4;
         }
         
         .original-post-link {
+            margin-left: auto;
             color: var(--primary-color);
             text-decoration: none;
+            font-size: 0.85em;
             font-weight: 500;
-            margin-left: auto;
         }
         
         .original-post-link:hover {
             text-decoration: underline;
         }
         
-        /* 相册页面样式 */
-        .gallery-container {
-            padding: 20px;
-        }
-        
-        .gallery-grid {
-            display: grid;
-            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-            gap: 15px;
-            margin-top: 20px;
-        }
-        
-        .gallery-item {
-            position: relative;
-            border-radius: 8px;
-            overflow: hidden;
-            aspect-ratio: 1;
-            cursor: pointer;
-            transition: transform 0.3s ease;
-        }
-        
-        .gallery-item:hover {
-            transform: scale(1.05);
-        }
-        
-        .gallery-item img {
-            width: 100%;
-            height: 100%;
-            object-fit: cover;
-        }
-        
-        .gallery-item-info {
-            position: absolute;
-            bottom: 0;
-            left: 0;
-            right: 0;
-            background: linear-gradient(transparent, rgba(0,0,0,0.8));
-            color: white;
-            padding: 15px 8px 8px;
-            font-size: 0.8em;
-            line-height: 1.3;
+        .gallery-item:hover .gallery-item-info {
+            transform: translateY(0);
         }
         
         .gallery-item-date {
             font-weight: 500;
             margin-bottom: 2px;
+            font-size: 0.85em;
         }
         
         .gallery-item-content {
             opacity: 0.9;
             font-size: 0.75em;
-        }
-        
-        .gallery-stats {
-            text-align: center;
-            margin-bottom: 20px;
-            padding: 20px;
-            background: var(--card-background-color);
-            border-radius: 12px;
-            box-shadow: var(--shadow);
-        }
-        
-        .gallery-stats h3 {
-            margin: 0 0 10px 0;
-            color: var(--primary-color);
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
         }
         
         /* Lightbox样式 */
@@ -1755,21 +1779,244 @@ class PostDownloader {
             .container {
                 flex-direction: column;
                 padding: 0 10px;
+                gap: 15px;
             }
             
             .sidebar {
                 width: 100%;
                 position: static;
                 max-height: none;
+                order: 2;
+            }
+            
+            .main-content {
+                order: 1;
+            }
+            
+            .post-type-tabs {
+                gap: 1px;
+                padding: 3px;
+            }
+            
+            .post-type-tab {
+                padding: 10px 16px;
+                font-size: 13px;
             }
             
             .post-images {
                 grid-template-columns: 1fr 1fr !important;
+                gap: 6px;
+            }
+            
+            .post-images.single-image {
+                grid-template-columns: 1fr !important;
+            }
+            
+            .post-image-item {
+                height: 120px !important;
+            }
+            
+            .post-images.single-image .post-image-item {
+                height: 250px !important;
             }
             
             .gallery-grid {
                 grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+                gap: 10px;
             }
+            
+            .gallery-item-info {
+                padding: 10px 6px 6px;
+                font-size: 0.7em;
+            }
+            
+            .post-header {
+                padding: 15px 20px;
+                flex-direction: column;
+                align-items: flex-start;
+                gap: 10px;
+            }
+            
+            .post-content {
+                padding: 20px;
+                font-size: 1em;
+            }
+            
+            .post-stats {
+                padding: 12px 20px;
+                gap: 15px;
+                flex-wrap: wrap;
+            }
+            
+            .header {
+                padding: 20px 15px;
+            }
+            
+            .header h1 {
+                font-size: 1.5em;
+            }
+            
+            .main-tabs {
+                margin: 0 10px 15px 10px;
+                padding: 3px;
+            }
+            
+            .tab-button {
+                padding: 10px 16px;
+                font-size: 14px;
+            }
+            
+            .lightbox-nav {
+                font-size: 24px;
+                padding: 8px;
+            }
+            
+            .lightbox-prev {
+                left: 15px;
+            }
+            
+            .lightbox-next {
+                right: 15px;
+            }
+            
+            .lightbox-close {
+                font-size: 30px;
+                top: 15px;
+                right: 20px;
+            }
+        }
+        
+        /* 九宫格图片样式 */
+        .post-images {
+            margin: 20px 0;
+            display: grid;
+            gap: 8px;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .post-images.single-image {
+            grid-template-columns: 1fr;
+            max-width: 500px;
+        }
+        
+        .post-images.two-images {
+            grid-template-columns: 1fr 1fr;
+        }
+        
+        .post-images.three-images {
+            grid-template-columns: 1fr 1fr 1fr;
+        }
+        
+        .post-images.four-images {
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+        }
+        
+        .post-images.many-images {
+            grid-template-columns: repeat(3, 1fr);
+        }
+        
+        .post-image-item {
+            width: 100%;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-radius: 4px;
+            display: block;
+            object-fit: cover;
+        }
+        
+        /* 多张图片时显示为正方形 */
+        .post-images:not(.single-image) .post-image-item {
+            height: 0;
+            padding-bottom: 100%; /* 1:1 aspect ratio */
+            position: relative;
+            background-size: cover;
+            background-position: center;
+            background-repeat: no-repeat;
+        }
+        
+        /* 单张图片保持原图比例 */
+        .post-images.single-image .post-image-item {
+            height: auto;
+            max-height: 400px;
+            max-width: 100%;
+            object-fit: contain;
+            padding-bottom: 0;
+        }
+        
+        .post-image-item:hover {
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
+        .post-image-item:active {
+            transform: scale(0.98);
+        }
+        
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+            padding: 20px;
+        }
+        
+        .gallery-item {
+            position: relative;
+            cursor: pointer;
+            border-radius: 8px;
+            overflow: hidden;
+            transition: transform 0.2s ease;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        
+        .gallery-item:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 16px rgba(0,0,0,0.15);
+        }
+        
+        .gallery-item img {
+            width: 100%;
+            height: 200px;
+            object-fit: cover;
+            display: block;
+        }
+        
+        .gallery-item-info {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(transparent, rgba(0,0,0,0.7));
+            color: white;
+            padding: 20px 12px 12px;
+            transform: translateY(100%);
+            transition: transform 0.3s ease;
+        }
+        
+        .gallery-container {
+            max-width: 1200px;
+            margin: 0 auto;
+            padding: 20px;
+        }
+        
+        .gallery-stats {
+            text-align: center;
+            margin-bottom: 30px;
+            padding: 20px;
+            background: var(--card-background-color);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+        }
+        
+        .gallery-stats h3 {
+            color: var(--primary-color);
+            margin: 0 0 10px 0;
+        }
+        
+        .gallery-stats p {
+            color: var(--subtle-text-color);
+            margin: 0;
         }
     </style>
 </head>
@@ -1781,35 +2028,49 @@ class PostDownloader {
     </header>
 
     <div class="main-tabs">
-        <button class="tab-button active" data-tab="posts">📝 帖子内容</button>
-        <button class="tab-button" data-tab="gallery">🖼️ 图片相册 (${allImages.length})</button>
+        <button class="tab-button active" data-tab="posts">帖子内容</button>
+        <button class="tab-button" data-tab="gallery">图片相册 (${allImages.length})</button>
     </div>
 
     <!-- 帖子内容Tab -->
     <div id="posts-tab" class="tab-content active">
         <div class="container">
             <aside class="sidebar">
-                <h3>📊 筛选与导航</h3>
+                <h3>筛选与导航</h3>
+                
+                <!-- 搜索功能 -->
+                <div class="search-group">
+                    <h4 class="filter-title">搜索</h4>
+                    <div class="search-box">
+                        <input type="text" id="search-input" class="search-input" placeholder="搜索帖子内容...">
+                        <button class="search-clear" id="search-clear" title="清除搜索">×</button>
+                    </div>
+                </div>
+                
+                <div class="filter-status" id="filter-status">显示所有帖子</div>
                 <div class="filter-group">
                     <h4 class="filter-title">年份</h4>
-                    <ul class="filter-list" id="year-filter">
-                        <li class="filter-item active" data-filter="all">所有年份</li>
-                        ${sortedYears.map(year => `<li class="filter-item" data-filter="${year}">${year}年</li>`).join('')}
-                    </ul>
+                    <select class="filter-select" id="year-filter">
+                        <option value="all">所有年份</option>
+                        ${sortedYears.map(year => `<option value="${year}">${year}年</option>`).join('')}
+                    </select>
                 </div>
                 <div class="filter-group">
                     <h4 class="filter-title">月份</h4>
-                    <ul class="filter-list" id="month-filter">
-                        <li class="filter-item active" data-filter="all">所有月份</li>
-                        ${sortedMonths.map(month => `<li class="filter-item" data-filter="${month}">${month}</li>`).join('')}
-                    </ul>
+                    <select class="filter-select" id="month-filter">
+                        <option value="all">所有月份</option>
+                        ${sortedMonths.map(month => `<option value="${month}">${month}</option>`).join('')}
+                    </select>
                 </div>
                 <div class="filter-group">
-                     <h4 class="filter-title">圈子</h4>
-                     <ul class="filter-list" id="topic-filter">
-                        <li class="filter-item active" data-filter="all">所有圈子</li>
-                        ${sortedTopics.map(topic => `<li class="filter-item" data-filter="${topic}" title="${topic}">${topic}</li>`).join('')}
-                     </ul>
+                    <h4 class="filter-title">圈子</h4>
+                    <select class="filter-select" id="topic-filter">
+                        <option value="all">所有圈子</option>
+                        ${sortedTopics.map(topic => `<option value="${topic}" title="${topic}">${topic}</option>`).join('')}
+                    </select>
+                </div>
+                <div class="filter-actions">
+                    <button class="clear-filters-btn" id="clear-filters">清除筛选</button>
                 </div>
             </aside>
             
@@ -1864,7 +2125,14 @@ class PostDownloader {
                                 <div class="post-images ${imageGridClass}">
                                     ${post.pictures.map((pic, picIndex) => {
                                         const imgSrc = (this.downloadSettings.downloadImages && pic.localPath) ? pic.localPath : pic.picUrl;
-                                        return `<img src="${imgSrc}" alt="图片${picIndex + 1}" loading="lazy" class="post-image-item" onclick="showLightbox('${imgSrc}', ${index}, ${picIndex})">`;
+                                        
+                                        if (post.pictures.length === 1) {
+                                            // 单张图片使用img标签保持原比例
+                                            return `<img src="${imgSrc}" alt="图片${picIndex + 1}" loading="lazy" class="post-image-item" onclick="showLightbox('${imgSrc}', ${index}, ${picIndex})">`;
+                                        } else {
+                                            // 多张图片使用div+背景图实现正方形
+                                            return `<div class="post-image-item" style="background-image: url('${imgSrc}')" alt="图片${picIndex + 1}" onclick="showLightbox('${imgSrc}', ${index}, ${picIndex})" title="图片${picIndex + 1}"></div>`;
+                                        }
                                     }).join('')}
                                 </div>
                             ` : ''}
@@ -1920,7 +2188,7 @@ class PostDownloader {
     <div id="gallery-tab" class="tab-content">
         <div class="gallery-container">
             <div class="gallery-stats">
-                <h3>📸 图片相册</h3>
+                <h3>图片相册</h3>
                 <p>共收录 ${allImages.length} 张图片，来自 ${posts.filter(p => p.pictures && p.pictures.length > 0).length} 条帖子</p>
             </div>
             <div class="gallery-grid">
@@ -2029,10 +2297,42 @@ class PostDownloader {
         }
 
         // 帖子筛选功能
-        const filters = { type: 'all', year: 'all', month: 'all', topic: 'all' };
+        const filters = { type: 'all', year: 'all', month: 'all', topic: 'all', search: '' };
         const postsContainer = document.getElementById('posts-container');
         const allPosts = Array.from(postsContainer.children);
         const noResultsEl = document.getElementById('no-results');
+        const filterStatusEl = document.getElementById('filter-status');
+        const searchInput = document.getElementById('search-input');
+        const searchClear = document.getElementById('search-clear');
+
+        function updateFilterStatus() {
+            const activeFilters = [];
+            
+            if (filters.search) {
+                activeFilters.push(\`搜索: "\${filters.search}"\`);
+            }
+            if (filters.type !== 'all') {
+                const typeText = filters.type === 'ORIGINAL_POST' ? '原创' : '转发';
+                activeFilters.push(typeText);
+            }
+            if (filters.year !== 'all') {
+                activeFilters.push(filters.year + '年');
+            }
+            if (filters.month !== 'all') {
+                activeFilters.push(filters.month);
+            }
+            if (filters.topic !== 'all') {
+                activeFilters.push(filters.topic);
+            }
+            
+            if (activeFilters.length === 0) {
+                filterStatusEl.textContent = '显示所有帖子';
+                filterStatusEl.style.display = 'none';
+            } else {
+                filterStatusEl.textContent = '筛选条件: ' + activeFilters.join(' | ');
+                filterStatusEl.style.display = 'block';
+            }
+        }
 
         function applyFilters() {
             let visibleCount = 0;
@@ -2041,8 +2341,16 @@ class PostDownloader {
                 const yearMatch = filters.year === 'all' || post.dataset.year === filters.year;
                 const monthMatch = filters.month === 'all' || post.dataset.yearMonth === filters.month;
                 const topicMatch = filters.topic === 'all' || post.dataset.topic === filters.topic;
+                
+                // 搜索匹配 - 搜索帖子内容
+                let searchMatch = true;
+                if (filters.search) {
+                    const searchTerm = filters.search.toLowerCase();
+                    const postContent = post.textContent.toLowerCase();
+                    searchMatch = postContent.includes(searchTerm);
+                }
 
-                if (typeMatch && yearMatch && monthMatch && topicMatch) {
+                if (typeMatch && yearMatch && monthMatch && topicMatch && searchMatch) {
                     post.classList.remove('hidden');
                     visibleCount++;
                 } else {
@@ -2050,38 +2358,89 @@ class PostDownloader {
                 }
             });
             noResultsEl.classList.toggle('hidden', visibleCount > 0);
+            updateFilterStatus();
+        }
+
+        function clearAllFilters() {
+            // 重置所有筛选器
+            filters.type = 'all';
+            filters.year = 'all';
+            filters.month = 'all';
+            filters.topic = 'all';
+            filters.search = '';
+            
+            // 重置搜索框
+            searchInput.value = '';
+            searchClear.classList.remove('show');
+            
+            // 重置帖子类型标签
+            document.querySelectorAll('.post-type-tab').forEach(tab => {
+                tab.classList.toggle('active', tab.dataset.type === 'all');
+            });
+            
+            // 重置下拉选择器
+            const yearSelect = document.getElementById('year-filter');
+            const monthSelect = document.getElementById('month-filter');
+            const topicSelect = document.getElementById('topic-filter');
+            
+            if (yearSelect) yearSelect.value = 'all';
+            if (monthSelect) monthSelect.value = 'all';
+            if (topicSelect) topicSelect.value = 'all';
+            
+            // 应用筛选
+            applyFilters();
+        }
+
+        // 搜索功能
+        if (searchInput && searchClear) {
+            searchInput.addEventListener('input', (e) => {
+                const searchTerm = e.target.value.trim();
+                filters.search = searchTerm;
+                
+                // 显示/隐藏清除按钮
+                searchClear.classList.toggle('show', searchTerm.length > 0);
+                
+                // 应用筛选
+                applyFilters();
+            });
+            
+            searchClear.addEventListener('click', () => {
+                searchInput.value = '';
+                filters.search = '';
+                searchClear.classList.remove('show');
+                applyFilters();
+                searchInput.focus();
+            });
         }
 
         function setupFilter(filterId) {
-            const filterList = document.getElementById(filterId);
-            if (!filterList) return;
+            const filterElement = document.getElementById(filterId);
+            if (!filterElement) return;
             
             const filterType = filterId.split('-')[0];
 
-            filterList.addEventListener('click', e => {
-                if (!e.target.classList.contains('filter-item')) return;
-                
-                const filterValue = e.target.dataset.filter;
-                filters[filterType] = filterValue;
+            // 下拉选择器事件
+            if (filterElement.tagName === 'SELECT') {
+                filterElement.addEventListener('change', (e) => {
+                    const filterValue = e.target.value;
+                    filters[filterType] = filterValue;
 
-                filterList.querySelectorAll('.filter-item').forEach(item => item.classList.remove('active'));
-                e.target.classList.add('active');
+                    if(filterType === 'month' && filterValue !== 'all') {
+                        const yearSelect = document.getElementById('year-filter');
+                        if (yearSelect) yearSelect.value = 'all';
+                        filters.year = 'all';
+                    }
+                    if(filterType === 'year' && filterValue !== 'all') {
+                        const monthSelect = document.getElementById('month-filter');
+                        if (monthSelect) monthSelect.value = 'all';
+                        filters.month = 'all';
+                    }
 
-                if(filterType === 'month' && filterValue !== 'all') {
-                    document.querySelector('#year-filter .filter-item.active').classList.remove('active');
-                    document.querySelector('#year-filter .filter-item[data-filter="all"]').classList.add('active');
-                    filters.year = 'all';
-                }
-                if(filterType === 'year' && filterValue !== 'all') {
-                    document.querySelector('#month-filter .filter-item.active').classList.remove('active');
-                    document.querySelector('#month-filter .filter-item[data-filter="all"]').classList.add('active');
-                    filters.month = 'all';
-                }
-
-                applyFilters();
-            });
+                    applyFilters();
+                });
+            }
         }
-        
+
         // 帖子类型标签页切换
         document.querySelectorAll('.post-type-tab').forEach(tab => {
             tab.addEventListener('click', () => {
@@ -2097,9 +2456,19 @@ class PostDownloader {
             });
         });
         
+        // 清除筛选按钮事件
+        const clearFiltersBtn = document.getElementById('clear-filters');
+        if (clearFiltersBtn) {
+            clearFiltersBtn.addEventListener('click', clearAllFilters);
+        }
+        
+        // 初始化筛选器
         setupFilter('year-filter');
         setupFilter('month-filter');
         setupFilter('topic-filter');
+        
+        // 初始化筛选状态
+        updateFilterStatus();
 
         // 键盘控制
         document.addEventListener('keydown', (e) => {
