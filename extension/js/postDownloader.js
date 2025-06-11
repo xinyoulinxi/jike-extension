@@ -535,11 +535,11 @@ class PostDownloader {
       // 第六步：创建并下载包
       this.progressCallback(90, '📦 打包文件...');
       if (this.downloadSettings.downloadImages && downloadedImages.length > 0) {
-        await this.downloadAsZip(markdown, htmlContent, username, downloadedImages);
+        await this.downloadAsZip(markdown, htmlContent, username, downloadedImages, userInfo);
       } else {
-        this.downloadMarkdownFile(markdown, username);
+        this.downloadMarkdownFile(markdown, username, userInfo);
         if (htmlContent && this.downloadSettings.generateHTML) {
-          this.downloadHTMLFile(htmlContent, username);
+          this.downloadHTMLFile(htmlContent, username, userInfo);
         }
       }
 
@@ -924,20 +924,24 @@ class PostDownloader {
   }
 
   // 下载为ZIP包（支持HTML）
-  async downloadAsZip(markdown, htmlContent, username, images) {
+  async downloadAsZip(markdown, htmlContent, username, images, userInfo) {
     this.progressCallback(95, '📦 创建ZIP文件...');
     
     const zip = new SimpleZip();
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
     
+    // 获取显示名称
+    const displayName = userInfo && userInfo.name ? userInfo.name : username;
+    const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+    
     // 添加markdown文件
-    const markdownFileName = `${username}_即刻帖子_${dateStr}.md`;
+    const markdownFileName = `${safeDisplayName}_即刻帖子_${dateStr}.md`;
     zip.file(markdownFileName, markdown);
     
     // 添加HTML文件（如果有）
     if (htmlContent && this.downloadSettings.generateHTML) {
-      const htmlFileName = `${username}_即刻帖子_${dateStr}.html`;
+      const htmlFileName = `${safeDisplayName}_即刻帖子_${dateStr}.html`;
       zip.file(htmlFileName, htmlContent);
     }
     
@@ -951,7 +955,8 @@ class PostDownloader {
       username,
       downloadDate: now.toISOString(),
       stats: this.stats,
-      settings: this.downloadSettings
+      settings: this.downloadSettings,
+      userInfo: userInfo
     };
     zip.file('stats.json', JSON.stringify(statsData, null, 2));
     
@@ -959,7 +964,7 @@ class PostDownloader {
     const zipBlob = await zip.generateAsync({ type: 'blob' });
     
     // 下载ZIP文件
-    const fileName = `${username}_即刻帖子存档_${dateStr}.zip`;
+    const fileName = `${safeDisplayName}_即刻帖子存档_${dateStr}.zip`;
     const url = URL.createObjectURL(zipBlob);
     
     const a = document.createElement('a');
@@ -1153,7 +1158,9 @@ class PostDownloader {
     // 为筛选功能收集数据
     const topics = new Set();
     const dates = { years: new Set(), months: new Set() };
-    posts.forEach(post => {
+    const allImages = []; // 收集所有图片
+    
+    posts.forEach((post, postIndex) => {
         if (post.topic && post.topic.content) {
             topics.add(post.topic.content);
         }
@@ -1167,6 +1174,20 @@ class PostDownloader {
             } catch (e) {
                 console.warn("无法解析的日期:", post.createdAt);
             }
+        }
+        
+        // 收集图片
+        if (post.pictures && post.pictures.length > 0) {
+            post.pictures.forEach((pic, picIndex) => {
+                const imgSrc = (this.downloadSettings.downloadImages && pic.localPath) ? pic.localPath : pic.picUrl;
+                allImages.push({
+                    src: imgSrc,
+                    postIndex: postIndex,
+                    picIndex: picIndex,
+                    postDate: this.formatDate(post.createdAt),
+                    postContent: post.content ? post.content.substring(0, 100) + '...' : ''
+                });
+            });
         }
     });
 
@@ -1183,7 +1204,7 @@ class PostDownloader {
     <title>${userInfo.name || username} 的即刻帖子存档</title>
     <style>
         :root {
-            --primary-color: #6a5acd; /* SlateBlue */
+            --primary-color: #6a5acd;
             --primary-color-light: #e9e7ff;
             --background-color: #f8f9fa;
             --card-background-color: #ffffff;
@@ -1192,6 +1213,9 @@ class PostDownloader {
             --border-color: #eaeaea;
             --shadow: 0 4px 12px rgba(0,0,0,0.08);
         }
+        
+        * { box-sizing: border-box; }
+        
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
             line-height: 1.7;
@@ -1199,29 +1223,94 @@ class PostDownloader {
             background: var(--background-color);
             color: var(--text-color);
         }
+        
+        .header {
+            background: linear-gradient(135deg, var(--primary-color), #8a7bd6);
+            color: white;
+            padding: 30px;
+            text-align: center;
+            margin-bottom: 20px;
+        }
+        
+        .header h1 {
+            margin: 0 0 10px 0;
+            font-size: 2em;
+        }
+        
+        .header p {
+            margin: 5px 0;
+            opacity: 0.9;
+        }
+        
+        .main-tabs {
+            display: flex;
+            justify-content: center;
+            margin: 0 20px 20px 20px;
+            background: var(--card-background-color);
+            border-radius: 12px;
+            padding: 5px;
+            box-shadow: var(--shadow);
+        }
+        
+        .tab-button {
+            padding: 12px 24px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            border-radius: 8px;
+            font-size: 16px;
+            font-weight: 500;
+            color: var(--subtle-text-color);
+            transition: all 0.3s ease;
+            flex: 1;
+            max-width: 200px;
+        }
+        
+        .tab-button.active {
+            background: var(--primary-color);
+            color: white;
+        }
+        
+        .tab-button:hover:not(.active) {
+            background: var(--primary-color-light);
+            color: var(--primary-color);
+        }
+        
+        .tab-content {
+            display: none;
+        }
+        
+        .tab-content.active {
+            display: block;
+        }
+        
         .container {
             display: flex;
             max-width: 1300px;
             margin: 0 auto;
             gap: 20px;
+            padding: 0 20px;
         }
+        
         .sidebar {
             width: 260px;
-            padding: 30px;
             background: var(--card-background-color);
-            height: 100vh;
+            border-radius: 12px;
+            padding: 20px;
+            height: fit-content;
             position: sticky;
-            top: 0;
-            overflow-y: auto;
-            flex-shrink: 0;
+            top: 20px;
+            box-shadow: var(--shadow);
         }
+        
         .main-content {
             flex-grow: 1;
-            padding: 20px 0;
         }
+        
         .filter-group {
-            margin-bottom: 30px;
+            margin-bottom: 25px;
         }
+        
         .filter-title {
             font-size: 1.1em;
             font-weight: 600;
@@ -1230,13 +1319,15 @@ class PostDownloader {
             border-bottom: 1px solid var(--border-color);
             padding-bottom: 10px;
         }
+        
         .filter-list {
             list-style: none;
             padding: 0;
             margin: 0;
-            max-height: 220px;
+            max-height: 200px;
             overflow-y: auto;
         }
+        
         .filter-item {
             padding: 8px 12px;
             cursor: pointer;
@@ -1248,203 +1339,558 @@ class PostDownloader {
             overflow: hidden;
             text-overflow: ellipsis;
         }
+        
         .filter-item:hover {
             background: var(--background-color);
             color: var(--primary-color);
         }
+        
         .filter-item.active {
             background: var(--primary-color);
             color: white;
             font-weight: 500;
         }
+        
         .post {
             background: var(--card-background-color);
-            margin-bottom: 30px;
+            margin-bottom: 25px;
             border-radius: 12px;
             overflow: hidden;
             box-shadow: var(--shadow);
             border: 1px solid var(--border-color);
             transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
+        
         .post:hover {
-            transform: translateY(-3px);
+            transform: translateY(-2px);
             box-shadow: 0 8px 20px rgba(0,0,0,0.1);
         }
+        
         .post.hidden { display: none; }
-        #no-results {
-            text-align: center;
-            padding: 60px;
-            color: #888;
-            background: var(--card-background-color);
-            border-radius: 12px;
-        }
+        
         .post-header {
             padding: 20px 25px;
-            background: rgba(106, 90, 205, 0.05); /* Light SlateBlue */
+            background: rgba(106, 90, 205, 0.05);
             border-bottom: 1px solid var(--border-color);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
         }
+        
         .post-header h3 {
             margin: 0;
             font-size: 1em;
             font-weight: 400;
             color: var(--subtle-text-color);
         }
+        
+        .post-badges {
+            display: flex;
+            gap: 8px;
+        }
+        
+        .type-badge, .topic-tag {
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 0.85em;
+            font-weight: 500;
+        }
+        
+        .type-badge {
+            background: var(--primary-color-light);
+            color: var(--primary-color);
+        }
+        
+        .topic-tag {
+            background: #e8f5e8;
+            color: #2d5a2d;
+        }
+        
         .post-content {
             padding: 25px;
             font-size: 1.05em;
         }
+        
         .post-content p {
             margin: 0 0 1em 0;
+            line-height: 1.6;
         }
+        
         .post-content p:last-child {
             margin-bottom: 0;
         }
+        
         .repost-content {
             border-left: 3px solid var(--primary-color-light);
-            padding-left: 15px;
+            padding: 15px;
             margin: 20px 0;
+            background: #f8f9ff;
+            border-radius: 0 8px 8px 0;
             color: var(--subtle-text-color);
             font-style: italic;
         }
+        
+        /* 九宫格图片样式 */
+        .post-images {
+            margin: 20px 0;
+            display: grid;
+            gap: 8px;
+            border-radius: 8px;
+            overflow: hidden;
+        }
+        
+        .post-images.single-image {
+            grid-template-columns: 1fr;
+            max-width: 400px;
+        }
+        
+        .post-images.two-images {
+            grid-template-columns: 1fr 1fr;
+        }
+        
+        .post-images.three-images {
+            grid-template-columns: 1fr 1fr 1fr;
+        }
+        
+        .post-images.four-images {
+            grid-template-columns: 1fr 1fr;
+            grid-template-rows: 1fr 1fr;
+        }
+        
+        .post-images.many-images {
+            grid-template-columns: 1fr 1fr 1fr;
+        }
+        
+        .post-image-item {
+            width: 100%;
+            height: 150px;
+            object-fit: cover;
+            cursor: pointer;
+            transition: all 0.3s ease;
+            border-radius: 4px;
+        }
+        
+        .post-images.single-image .post-image-item {
+            height: 300px;
+        }
+        
+        .post-image-item:hover {
+            transform: scale(1.02);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        
         .post-stats {
             padding: 15px 25px;
             background: var(--background-color);
             border-top: 1px solid var(--border-color);
             display: flex;
             align-items: center;
-            gap: 25px;
+            gap: 20px;
             font-size: 0.9em;
             color: var(--subtle-text-color);
         }
-        .type-badge {
-            margin-left: 10px;
-        }
-        .topic-tag {
-            background: var(--primary-color-light);
+        
+        .original-post-link {
             color: var(--primary-color);
-            margin-left: 10px;
+            text-decoration: none;
+            font-weight: 500;
+            margin-left: auto;
+        }
+        
+        .original-post-link:hover {
+            text-decoration: underline;
+        }
+        
+        /* 相册页面样式 */
+        .gallery-container {
+            padding: 20px;
+        }
+        
+        .gallery-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+        }
+        
+        .gallery-item {
+            position: relative;
+            border-radius: 8px;
+            overflow: hidden;
+            aspect-ratio: 1;
+            cursor: pointer;
+            transition: transform 0.3s ease;
+        }
+        
+        .gallery-item:hover {
+            transform: scale(1.05);
+        }
+        
+        .gallery-item img {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+        }
+        
+        .gallery-item-info {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            right: 0;
+            background: linear-gradient(transparent, rgba(0,0,0,0.7));
+            color: white;
+            padding: 20px 10px 10px;
+            font-size: 0.85em;
+        }
+        
+        .gallery-stats {
+            text-align: center;
+            margin-bottom: 20px;
+            padding: 20px;
+            background: var(--card-background-color);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+        }
+        
+        .gallery-stats h3 {
+            margin: 0 0 10px 0;
+            color: var(--primary-color);
+        }
+        
+        /* Lightbox样式 */
+        .lightbox {
+            display: none;
+            position: fixed;
+            z-index: 10000;
+            left: 0;
+            top: 0;
+            width: 100%;
+            height: 100%;
+            background-color: rgba(0,0,0,0.9);
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .lightbox.show {
+            display: flex;
+        }
+        
+        .lightbox-content {
+            max-width: 90%;
+            max-height: 90%;
+            object-fit: contain;
+            border-radius: 8px;
+        }
+        
+        .lightbox-close {
+            position: absolute;
+            top: 20px;
+            right: 30px;
+            color: white;
+            font-size: 40px;
+            font-weight: bold;
+            cursor: pointer;
+            z-index: 10001;
+        }
+        
+        .lightbox-nav {
+            position: absolute;
+            top: 50%;
+            transform: translateY(-50%);
+            color: white;
+            font-size: 30px;
+            font-weight: bold;
+            cursor: pointer;
+            padding: 10px;
+            background: rgba(0,0,0,0.5);
+            border-radius: 50%;
+            user-select: none;
+        }
+        
+        .lightbox-prev {
+            left: 30px;
+        }
+        
+        .lightbox-next {
+            right: 30px;
+        }
+        
+        .lightbox-info {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: white;
+            text-align: center;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 20px;
+            border-radius: 20px;
+            font-size: 14px;
+        }
+        
+        #no-results {
+            text-align: center;
+            padding: 60px;
+            color: #888;
+            background: var(--card-background-color);
+            border-radius: 12px;
+            box-shadow: var(--shadow);
+        }
+        
+        .hidden {
+            display: none !important;
+        }
+        
+        @media (max-width: 768px) {
+            .container {
+                flex-direction: column;
+                padding: 0 10px;
+            }
+            
+            .sidebar {
+                width: 100%;
+                position: static;
+            }
+            
+            .post-images {
+                grid-template-columns: 1fr 1fr !important;
+            }
+            
+            .gallery-grid {
+                grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+            }
         }
     </style>
 </head>
 <body>
-    <div class="container">
-        <aside class="sidebar">
-            <h2>📊 筛选与导航</h2>
-            <div class="filter-group">
-                <h3 class="filter-title">帖子类型</h3>
-                <ul class="filter-list" id="type-filter">
-                    <li class="filter-item active" data-filter="all">所有类型</li>
-                    <li class="filter-item" data-filter="ORIGINAL_POST">原创</li>
-                    <li class="filter-item" data-filter="REPOST">转发</li>
-                </ul>
-            </div>
-            <div class="filter-group">
-                <h3 class="filter-title">年份</h3>
-                <ul class="filter-list" id="year-filter">
-                    <li class="filter-item active" data-filter="all">所有年份</li>
-                    ${sortedYears.map(year => `<li class="filter-item" data-filter="${year}">${year}年</li>`).join('')}
-                </ul>
-            </div>
-            <div class="filter-group">
-                <h3 class="filter-title">月份</h3>
-                <ul class="filter-list" id="month-filter">
-                    <li class="filter-item active" data-filter="all">所有月份</li>
-                    ${sortedMonths.map(month => `<li class="filter-item" data-filter="${month}">${month}</li>`).join('')}
-                </ul>
-            </div>
-            <div class="filter-group">
-                 <h3 class="filter-title">圈子</h3>
-                 <ul class="filter-list" id="topic-filter">
-                    <li class="filter-item active" data-filter="all">所有圈子</li>
-                    ${sortedTopics.map(topic => `<li class="filter-item" data-filter="${topic}" title="${topic}">${topic}</li>`).join('')}
-                 </ul>
-            </div>
-        </aside>
-        <main class="main-content">
-            <header class="header">
-                <h1>${userInfo.name || username} 的即刻帖子存档</h1>
-                <p>下载时间: ${now.toLocaleString('zh-CN')} | 数据来源: ${this.downloadSettings.useGraphQL ? 'GraphQL API' : 'REST API'}</p>
-                <p><a href="https://web.okjike.com/u/${username}" style="color: white;">查看原页面</a></p>
-            </header>
-            
-            <div id="posts-container">
-            ${posts.map((post, index) => {
-                const date = new Date(post.createdAt);
-                const year = date.getFullYear();
-                const yearMonth = `${year}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
+    <header class="header">
+        <h1>${userInfo.name || username} 的即刻帖子存档</h1>
+        <p>下载时间: ${now.toLocaleString('zh-CN')} | 数据来源: ${this.downloadSettings.useGraphQL ? 'GraphQL API' : 'REST API'}</p>
+        <p><a href="https://web.okjike.com/u/${username}" target="_blank" style="color: white;">查看原页面</a></p>
+    </header>
 
-                return `
-                <div class="post" 
-                     data-post-type="${post.type === 'REPOST' ? 'REPOST' : 'ORIGINAL_POST'}" 
-                     data-topic="${post.topic ? post.topic.content : ''}"
-                     data-year="${year}"
-                     data-year-month="${yearMonth}">
-                    <div class="post-header">
-                        <h3>${index + 1}. ${this.formatDate(post.createdAt)}</h3>
-                        <div>
-                            <span class="type-badge ${post.type === 'REPOST' ? 'type-repost' : 'type-original'}">
-                                ${post.type === 'REPOST' ? '🔄 转发' : '📝 原创'}
-                            </span>
-                            ${post.topic ? `<span class="topic-tag">🎯 ${post.topic.content}</span>` : ''}
-                        </div>
-                    </div>
-                    <div class="post-content">
-                        <p>${this.formatTextWithLinks(post.content).replace(/\\n/g, '<br>')}</p>
-                        
-                        ${post.repostTarget && post.repostTarget.content ? `
-                            <div class="repost-content">
-                                <strong>原帖内容:</strong><br>
-                                ${this.formatTextWithLinks(post.repostTarget.content).replace(/\\n/g, '<br>')}
-                            </div>
-                        ` : ''}
-                        
-                        ${post.pictures && post.pictures.length > 0 ? `
-                            <div class="post-images ${post.pictures.length === 1 ? 'single-image' : ''}">
-                                ${post.pictures.map((pic, picIndex) => {
-                                    const imgSrc = (this.downloadSettings.downloadImages && pic.localPath) ? pic.localPath : pic.picUrl;
-                                    return `<img src="${imgSrc}" alt="图片${picIndex + 1}" loading="lazy" class="post-image-item" onclick="showLightbox(this.src)">`;
-                                }).join('')}
-                            </div>
-                        ` : ''}
-                    </div>
-                    <div class="post-stats">
-                        <span>👍 ${post.likeCount || 0} 点赞</span>
-                        <span>💬 ${post.commentCount || 0} 评论</span>
-                        <span>🔄 ${post.repostCount || 0} 转发</span>
-                        <span>📤 ${post.shareCount || 0} 分享</span>
-                        <a href="https://web.okjike.com/originalPost/${post.id}" target="_blank" class="original-post-link">查看原帖</a>
-                    </div>
-                </div>
-            `}).join('')}
-            </div>
-            <div id="no-results" class="hidden">
-                <h3>没有找到符合条件的帖子</h3>
-            </div>
-        </main>
+    <div class="main-tabs">
+        <button class="tab-button active" data-tab="posts">📝 帖子内容</button>
+        <button class="tab-button" data-tab="gallery">🖼️ 图片相册 (${allImages.length})</button>
     </div>
 
+    <!-- 帖子内容Tab -->
+    <div id="posts-tab" class="tab-content active">
+        <div class="container">
+            <aside class="sidebar">
+                <h3>📊 筛选与导航</h3>
+                <div class="filter-group">
+                    <h4 class="filter-title">帖子类型</h4>
+                    <ul class="filter-list" id="type-filter">
+                        <li class="filter-item active" data-filter="all">所有类型</li>
+                        <li class="filter-item" data-filter="ORIGINAL_POST">📝 原创</li>
+                        <li class="filter-item" data-filter="REPOST">🔄 转发</li>
+                    </ul>
+                </div>
+                <div class="filter-group">
+                    <h4 class="filter-title">年份</h4>
+                    <ul class="filter-list" id="year-filter">
+                        <li class="filter-item active" data-filter="all">所有年份</li>
+                        ${sortedYears.map(year => `<li class="filter-item" data-filter="${year}">${year}年</li>`).join('')}
+                    </ul>
+                </div>
+                <div class="filter-group">
+                    <h4 class="filter-title">月份</h4>
+                    <ul class="filter-list" id="month-filter">
+                        <li class="filter-item active" data-filter="all">所有月份</li>
+                        ${sortedMonths.map(month => `<li class="filter-item" data-filter="${month}">${month}</li>`).join('')}
+                    </ul>
+                </div>
+                <div class="filter-group">
+                     <h4 class="filter-title">圈子</h4>
+                     <ul class="filter-list" id="topic-filter">
+                        <li class="filter-item active" data-filter="all">所有圈子</li>
+                        ${sortedTopics.map(topic => `<li class="filter-item" data-filter="${topic}" title="${topic}">${topic}</li>`).join('')}
+                     </ul>
+                </div>
+            </aside>
+            
+            <main class="main-content">
+                <div id="posts-container">
+                ${posts.map((post, index) => {
+                    const date = new Date(post.createdAt);
+                    const year = date.getFullYear();
+                    const yearMonth = `${year}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
+                    
+                    // 图片网格类名
+                    let imageGridClass = '';
+                    if (post.pictures && post.pictures.length > 0) {
+                        if (post.pictures.length === 1) imageGridClass = 'single-image';
+                        else if (post.pictures.length === 2) imageGridClass = 'two-images';
+                        else if (post.pictures.length === 3) imageGridClass = 'three-images';
+                        else if (post.pictures.length === 4) imageGridClass = 'four-images';
+                        else imageGridClass = 'many-images';
+                    }
+
+                    return `
+                    <div class="post" 
+                         data-post-type="${post.type === 'REPOST' ? 'REPOST' : 'ORIGINAL_POST'}" 
+                         data-topic="${post.topic ? post.topic.content : ''}"
+                         data-year="${year}"
+                         data-year-month="${yearMonth}">
+                        <div class="post-header">
+                            <h3>${index + 1}. ${this.formatDate(post.createdAt)}</h3>
+                            <div class="post-badges">
+                                <span class="type-badge">
+                                    ${post.type === 'REPOST' ? '🔄 转发' : '📝 原创'}
+                                </span>
+                                ${post.topic ? `<span class="topic-tag">🎯 ${post.topic.content}</span>` : ''}
+                            </div>
+                        </div>
+                        <div class="post-content">
+                            <p>${this.formatTextWithLinks(post.content || '').replace(/\n/g, '<br>')}</p>
+                            
+                            ${post.repostTarget && post.repostTarget.content ? `
+                                <div class="repost-content">
+                                    <strong>原帖内容:</strong><br>
+                                    ${this.formatTextWithLinks(post.repostTarget.content).replace(/\n/g, '<br>')}
+                                </div>
+                            ` : ''}
+                            
+                            ${post.pictures && post.pictures.length > 0 ? `
+                                <div class="post-images ${imageGridClass}">
+                                    ${post.pictures.map((pic, picIndex) => {
+                                        const imgSrc = (this.downloadSettings.downloadImages && pic.localPath) ? pic.localPath : pic.picUrl;
+                                        return `<img src="${imgSrc}" alt="图片${picIndex + 1}" loading="lazy" class="post-image-item" onclick="showLightbox('${imgSrc}', ${index}, ${picIndex})">`;
+                                    }).join('')}
+                                </div>
+                            ` : ''}
+                        </div>
+                        <div class="post-stats">
+                            <span>👍 ${post.likeCount || 0}</span>
+                            <span>💬 ${post.commentCount || 0}</span>
+                            <span>🔄 ${post.repostCount || 0}</span>
+                            <span>📤 ${post.shareCount || 0}</span>
+                            <a href="https://web.okjike.com/originalPost/${post.id}" target="_blank" class="original-post-link">查看原帖</a>
+                        </div>
+                    </div>
+                `}).join('')}
+                </div>
+                <div id="no-results" class="hidden">
+                    <h3>没有找到符合条件的帖子</h3>
+                </div>
+            </main>
+        </div>
+    </div>
+
+    <!-- 图片相册Tab -->
+    <div id="gallery-tab" class="tab-content">
+        <div class="gallery-container">
+            <div class="gallery-stats">
+                <h3>📸 图片相册</h3>
+                <p>共收录 ${allImages.length} 张图片，来自 ${posts.filter(p => p.pictures && p.pictures.length > 0).length} 条帖子</p>
+            </div>
+            <div class="gallery-grid">
+                ${allImages.map((img, index) => `
+                    <div class="gallery-item" onclick="showGalleryLightbox(${index})">
+                        <img src="${img.src}" alt="图片${index + 1}" loading="lazy">
+                        <div class="gallery-item-info">
+                            <div>${img.postDate}</div>
+                            <div>${img.postContent}</div>
+                        </div>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    </div>
+
+    <!-- Lightbox -->
     <div id="lightbox" class="lightbox">
-        <span class="lightbox-close">&times;</span>
+        <span class="lightbox-close" onclick="closeLightbox()">&times;</span>
+        <span class="lightbox-nav lightbox-prev" onclick="prevImage()">‹</span>
+        <span class="lightbox-nav lightbox-next" onclick="nextImage()">›</span>
         <img class="lightbox-content" id="lightbox-img">
+        <div class="lightbox-info" id="lightbox-info"></div>
     </div>
 
     <script>
-    (() => {
-        // Lightbox logic
-        const lightbox = document.getElementById('lightbox');
-        if (lightbox) {
-          const lightboxImg = document.getElementById('lightbox-img');
-          window.showLightbox = function(src) {
-              lightboxImg.src = src;
-              lightbox.style.display = 'flex';
-          }
-          const closeLightbox = () => { lightbox.style.display = 'none'; };
-          lightbox.querySelector('.lightbox-close').addEventListener('click', closeLightbox);
-          lightbox.addEventListener('click', (e) => { if (e.target === lightbox) closeLightbox(); });
-          document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closeLightbox(); });
+        // 全局变量
+        const allImages = ${JSON.stringify(allImages)};
+        let currentImageIndex = 0;
+        let currentTab = 'posts';
+
+        // Tab切换
+        document.querySelectorAll('.tab-button').forEach(button => {
+            button.addEventListener('click', () => {
+                const tabName = button.dataset.tab;
+                
+                // 更新按钮状态
+                document.querySelectorAll('.tab-button').forEach(btn => btn.classList.remove('active'));
+                button.classList.add('active');
+                
+                // 更新内容显示
+                document.querySelectorAll('.tab-content').forEach(content => content.classList.remove('active'));
+                document.getElementById(tabName + '-tab').classList.add('active');
+                
+                currentTab = tabName;
+            });
+        });
+
+        // Lightbox功能
+        function showLightbox(src, postIndex, picIndex) {
+            const lightbox = document.getElementById('lightbox');
+            const img = document.getElementById('lightbox-img');
+            const info = document.getElementById('lightbox-info');
+            
+            img.src = src;
+            info.textContent = \`帖子 \${postIndex + 1} - 图片 \${picIndex + 1}\`;
+            lightbox.classList.add('show');
+            
+            // 设置当前图片索引
+            currentImageIndex = allImages.findIndex(imgData => imgData.src === src);
         }
 
-        // Filter logic
+        function showGalleryLightbox(index) {
+            const img = allImages[index];
+            const lightbox = document.getElementById('lightbox');
+            const lightboxImg = document.getElementById('lightbox-img');
+            const info = document.getElementById('lightbox-info');
+            
+            lightboxImg.src = img.src;
+            info.innerHTML = \`
+                <div>\${img.postDate}</div>
+                <div>\${img.postContent}</div>
+                <div>第 \${index + 1} / \${allImages.length} 张图片</div>
+            \`;
+            lightbox.classList.add('show');
+            currentImageIndex = index;
+        }
+
+        function closeLightbox() {
+            document.getElementById('lightbox').classList.remove('show');
+        }
+
+        function prevImage() {
+            if (allImages.length === 0) return;
+            currentImageIndex = (currentImageIndex - 1 + allImages.length) % allImages.length;
+            updateLightboxImage();
+        }
+
+        function nextImage() {
+            if (allImages.length === 0) return;
+            currentImageIndex = (currentImageIndex + 1) % allImages.length;
+            updateLightboxImage();
+        }
+
+        function updateLightboxImage() {
+            const img = allImages[currentImageIndex];
+            const lightboxImg = document.getElementById('lightbox-img');
+            const info = document.getElementById('lightbox-info');
+            
+            lightboxImg.src = img.src;
+            info.innerHTML = \`
+                <div>\${img.postDate}</div>
+                <div>\${img.postContent}</div>
+                <div>第 \${currentImageIndex + 1} / \${allImages.length} 张图片</div>
+            \`;
+        }
+
+        // 帖子筛选功能
         const filters = { type: 'all', year: 'all', month: 'all', topic: 'all' };
         const postsContainer = document.getElementById('posts-container');
         const allPosts = Array.from(postsContainer.children);
@@ -1483,13 +1929,11 @@ class PostDownloader {
                 filterList.querySelectorAll('.filter-item').forEach(item => item.classList.remove('active'));
                 e.target.classList.add('active');
 
-                //联动逻辑：如果选择了具体的月份，自动取消年份的选择
                 if(filterType === 'month' && filterValue !== 'all') {
                     document.querySelector('#year-filter .filter-item.active').classList.remove('active');
                     document.querySelector('#year-filter .filter-item[data-filter="all"]').classList.add('active');
                     filters.year = 'all';
                 }
-                // 如果选择了具体的年份，自动取消月份的选择
                 if(filterType === 'year' && filterValue !== 'all') {
                     document.querySelector('#month-filter .filter-item.active').classList.remove('active');
                     document.querySelector('#month-filter .filter-item[data-filter="all"]').classList.add('active');
@@ -1505,7 +1949,23 @@ class PostDownloader {
         setupFilter('month-filter');
         setupFilter('topic-filter');
 
-    })();
+        // 键盘控制
+        document.addEventListener('keydown', (e) => {
+            const lightbox = document.getElementById('lightbox');
+            if (!lightbox.classList.contains('show')) return;
+            
+            switch(e.key) {
+                case 'Escape':
+                    closeLightbox();
+                    break;
+                case 'ArrowLeft':
+                    prevImage();
+                    break;
+                case 'ArrowRight':
+                    nextImage();
+                    break;
+            }
+        });
     </script>
 </body>
 </html>`;
@@ -1514,10 +1974,15 @@ class PostDownloader {
   }
 
   // 下载HTML文件
-  downloadHTMLFile(htmlContent, username) {
+  downloadHTMLFile(htmlContent, username, userInfo) {
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
-    const fileName = `${username}_即刻帖子_${dateStr}.html`;
+    
+    // 获取显示名称
+    const displayName = userInfo && userInfo.name ? userInfo.name : username;
+    const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+    
+    const fileName = `${safeDisplayName}_即刻帖子_${dateStr}.html`;
 
     const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -1534,10 +1999,15 @@ class PostDownloader {
   }
 
   // 下载markdown文件（单独使用）
-  downloadMarkdownFile(markdown, username) {
+  downloadMarkdownFile(markdown, username, userInfo) {
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
-    const fileName = `${username}_即刻帖子_${dateStr}.md`;
+    
+    // 获取显示名称
+    const displayName = userInfo && userInfo.name ? userInfo.name : username;
+    const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+    
+    const fileName = `${safeDisplayName}_即刻帖子_${dateStr}.md`;
 
     // 创建并下载markdown文件
     const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
