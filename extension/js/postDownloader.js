@@ -727,7 +727,7 @@ class PostDownloader {
     while (hasMore && iteration < 100 && consecutiveErrors < 3) { // 最多100次请求
       this.progressCallback(
         20 + (iteration * 0.5), 
-        `📡 获取帖子 ${allPosts.length + 1}-${allPosts.length + limit}... (第${iteration + 1}批) - REST`
+        `获取帖子 ${allPosts.length + 1}-${allPosts.length + limit}... (第${iteration + 1}批) - REST`
       );
       
       try {
@@ -754,7 +754,7 @@ class PostDownloader {
         hasMore = result.hasMore;
         loadMoreKey = result.nextLoadMoreKey;
         
-        console.log(`REST 第${iteration + 1}批：获取到${result.posts.length}条，新增${newPosts.length}条，总计${allPosts.length}条`);
+        console.log(`REST 第${iteration + 1}批：获取到${result.posts.length}条，新增${newPosts.length}条，总计${allPosts.length}条，hasMore: ${result.hasMore}, loadMoreKey: ${result.nextLoadMoreKey ? 'exists' : 'null'}`);
         
         // 更新统计预览
         this.updateStatsPreview(allPosts);
@@ -762,6 +762,19 @@ class PostDownloader {
         // 重置错误计数
         consecutiveErrors = 0;
         
+        // 如果API明确表示没有更多数据，停止循环
+        if (!result.hasMore) {
+          console.log('REST: API返回hasMore=false，停止加载');
+          hasMore = false;
+          break;
+        }
+        
+        // 如果没有loadMoreKey，也停止加载
+        if (!result.nextLoadMoreKey) {
+          console.log('REST: 没有loadMoreKey，停止加载');
+          hasMore = false;
+          break;
+        }
       } catch (error) {
         consecutiveErrors++;
         console.error(`REST 第${iteration + 1}批加载失败:`, error);
@@ -855,7 +868,7 @@ class PostDownloader {
       
       this.progressCallback(
         30 + (processedCount / allImages.length) * 40,
-        `🖼️ 下载图片 ${processedCount + 1}/${allImages.length}... (批处理)`
+        `下载图片 ${processedCount + 1}/${allImages.length}... (批处理)`
       );
       
       // 并发下载一批图片
@@ -919,7 +932,7 @@ class PostDownloader {
 
   // 下载为ZIP包（支持HTML）
   async downloadAsZip(markdown, htmlContent, username, images, userInfo) {
-    this.progressCallback(95, '📦 创建ZIP文件...');
+    this.progressCallback(95, '创建ZIP文件...');
     
     const zip = new SimpleZip();
     const now = new Date();
@@ -2042,7 +2055,7 @@ class PostDownloader {
                 <div class="search-group">
                     <h4 class="filter-title">搜索</h4>
                     <div class="search-box">
-                        <input type="text" id="search-input" class="search-input" placeholder="搜索帖子内容...">
+                        <input type="text" id="search-input" class="search-input" placeholder="搜索帖子内容... (多个关键字用|分隔)">
                         <button class="search-clear" id="search-clear" title="清除搜索">×</button>
                     </div>
                 </div>
@@ -2309,7 +2322,12 @@ class PostDownloader {
             const activeFilters = [];
             
             if (filters.search) {
-                activeFilters.push(\`搜索: "\${filters.search}"\`);
+                const searchTerms = filters.search.split('|').map(term => term.trim()).filter(term => term.length > 0);
+                if (searchTerms.length > 1) {
+                    activeFilters.push(\`搜索: \${searchTerms.length}个关键字\`);
+                } else {
+                    activeFilters.push(\`搜索: "\${filters.search}"\`);
+                }
             }
             if (filters.type !== 'all') {
                 const typeText = filters.type === 'ORIGINAL_POST' ? '原创' : '转发';
@@ -2342,12 +2360,14 @@ class PostDownloader {
                 const monthMatch = filters.month === 'all' || post.dataset.yearMonth === filters.month;
                 const topicMatch = filters.topic === 'all' || post.dataset.topic === filters.topic;
                 
-                // 搜索匹配 - 搜索帖子内容
+                // 搜索匹配 - 支持多个关键字用|分隔
                 let searchMatch = true;
                 if (filters.search) {
-                    const searchTerm = filters.search.toLowerCase();
+                    const searchTerms = filters.search.toLowerCase().split('|').map(term => term.trim()).filter(term => term.length > 0);
                     const postContent = post.textContent.toLowerCase();
-                    searchMatch = postContent.includes(searchTerm);
+                    
+                    // 只要有一个关键字匹配就算匹配成功
+                    searchMatch = searchTerms.some(term => postContent.includes(term));
                 }
 
                 if (typeMatch && yearMatch && monthMatch && topicMatch && searchMatch) {

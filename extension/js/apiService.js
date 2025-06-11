@@ -508,10 +508,23 @@ class ApiService {
           };
         });
         
-        console.log(`REST分页获取完成：返回${posts.length}条帖子`);
+        // 判断是否还有更多数据的逻辑
+        // 1. 如果API明确返回了hasMore字段，使用它
+        // 2. 如果没有hasMore字段，通过以下逻辑判断：
+        //    - 有loadMoreKey且返回数据量等于或超过请求的limit，说明可能还有更多
+        //    - 返回数据量小于请求的limit，说明已经是最后一页
+        let hasMore = false;
+        if (data.hasMore !== undefined) {
+          hasMore = data.hasMore;
+        } else {
+          // 备用判断逻辑：如果有loadMoreKey且返回数据量>=limit，认为还有更多
+          hasMore = !!(data.loadMoreKey && posts.length >= limit);
+        }
+        
+        console.log(`REST分页获取完成：返回${posts.length}条帖子，hasMore: ${hasMore}, loadMoreKey: ${data.loadMoreKey ? 'exists' : 'null'}`);
         return {
           posts,
-          hasMore: data.hasMore,
+          hasMore: hasMore,
           nextLoadMoreKey: data.loadMoreKey
         };
       }
