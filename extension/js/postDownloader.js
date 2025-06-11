@@ -2343,15 +2343,17 @@ class PostDownloader {
         
         .lightbox-container {
             position: relative;
-            max-width: 90vw;
+            max-width: calc(100vw - 370px); /* 减去侧边栏宽度 + 边距 */
             max-height: 90vh;
             display: flex;
             align-items: center;
             justify-content: center;
+            margin-right: 350px; /* 为侧边栏留出空间 */
+            flex: 1; /* 占用剩余空间 */
         }
         
         .lightbox-content {
-            max-width: 70vw;
+            max-width: 100%;
             max-height: 80vh;
             object-fit: contain;
             border-radius: 8px;
@@ -2374,6 +2376,7 @@ class PostDownloader {
             padding: 20px;
             overflow-y: auto;
             border-left: 1px solid rgba(255,255,255,0.1);
+            z-index: 10002; /* 确保侧边栏在按钮上方 */
         }
         
         .lightbox-post-info {
@@ -2416,7 +2419,7 @@ class PostDownloader {
         .lightbox-close {
             position: absolute;
             top: 20px;
-            right: 30px;
+            right: calc(350px + 30px); /* 调整到图片显示区域的右上角 */
             color: white;
             font-size: 40px;
             font-weight: bold;
@@ -2454,6 +2457,7 @@ class PostDownloader {
             display: flex;
             align-items: center;
             justify-content: center;
+            z-index: 10001;
         }
         
         .lightbox-nav:hover {
@@ -2465,13 +2469,14 @@ class PostDownloader {
         }
         
         .lightbox-next {
-            right: 400px;
+            /* 相对于图片显示区域的右侧，确保不被侧边栏挡住 */
+            right: calc(350px + 30px); /* 侧边栏宽度 + 边距 */
         }
         
         .lightbox-zoom-controls {
             position: absolute;
             bottom: 30px;
-            left: 50%;
+            left: calc((100vw - 350px) / 2); /* 图片显示区域的中心 */
             transform: translateX(-50%);
             display: flex;
             gap: 10px;
@@ -2663,7 +2668,7 @@ class PostDownloader {
             .lightbox-close {
                 font-size: 30px;
                 top: 15px;
-                right: 20px;
+                right: 20px; /* 移动端关闭按钮位置正常 */
             }
             
             .back-to-top {
@@ -2713,17 +2718,24 @@ class PostDownloader {
                 font-size: 14px;
             }
             
+            .lightbox-container {
+                max-width: 100vw;
+                margin-right: 0; /* 移动端取消右边距 */
+                margin-bottom: 40vh; /* 为底部侧边栏留空间 */
+            }
+            
             .lightbox-content {
                 max-width: 90vw;
                 max-height: 50vh;
             }
             
             .lightbox-next {
-                right: 20px;
+                right: 15px; /* 移动端重置为正常位置 */
             }
             
             .lightbox-zoom-controls {
                 bottom: 45vh;
+                left: 50%; /* 移动端恢复正常居中 */
                 transform: translateX(-50%) scale(0.9);
             }
             

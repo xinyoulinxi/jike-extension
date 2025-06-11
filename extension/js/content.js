@@ -86,6 +86,9 @@ function initDownloadFeature() {
   console.log('🚀 开始初始化下载功能...');
   postDownloader = new PostDownloader();
   
+  // 初始化时检查并清理下载按钮
+  checkAndCleanupDownloadButton();
+  
   // 检查是否在个人页面
   checkAndInjectDownloadButton();
 }
@@ -139,6 +142,8 @@ function checkAndInjectDownloadButton() {
 function proceedWithInjection() {
   // 检查是否在个人页面
   if (!PostDownloader.isUserProfilePage()) {
+    // 如果不在个人页面，清理所有下载按钮
+    checkAndCleanupDownloadButton();
     return;
   }
   
@@ -307,12 +312,33 @@ function observeUrlChange() {
       lastUrl = url;
       console.log('URL变化:', url);
       
+      // URL变化时，先检查并清理不合适的下载按钮
+      checkAndCleanupDownloadButton();
+      
       // 多次重试，确保页面完全加载
       setTimeout(() => checkAndInjectDownloadButton(), 500);
       setTimeout(() => checkAndInjectDownloadButton(), 1000);
       setTimeout(() => checkAndInjectDownloadButton(), 2000);
     }
   }).observe(document, { subtree: true, childList: true });
+}
+
+// 检查并清理下载按钮
+function checkAndCleanupDownloadButton() {
+  // 如果不在个人页面，移除所有下载按钮
+  if (!PostDownloader.isUserProfilePage()) {
+    const existingButtons = document.querySelectorAll('.profile-download-btn');
+    existingButtons.forEach(btn => {
+      console.log('移除非个人页面的下载按钮');
+      btn.remove();
+    });
+    
+    // 清理全局变量
+    if (profileDownloadBtn) {
+      profileDownloadBtn.remove();
+      profileDownloadBtn = null;
+    }
+  }
 }
 
 // 直接定义用户预览功能初始化
@@ -363,7 +389,8 @@ window.addEventListener('DOMContentLoaded', () => {
       }
     });
     
-    // 页面加载后再次尝试注入下载按钮
+    // 页面加载后先清理，再尝试注入下载按钮
+    checkAndCleanupDownloadButton();
     checkAndInjectDownloadButton();
     
     console.log('插件增强功能已加载');
