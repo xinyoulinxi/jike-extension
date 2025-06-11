@@ -1,7 +1,50 @@
 console.log('jike plus 侧边栏加载完成');
 
+// 控制浮动工具栏显示/隐藏
+function initializeToolbarVisibility() {
+  chrome.storage.sync.get(['showActionBar'], (result) => {
+    const showActionBar = result.showActionBar !== false; // 默认为true
+    const toolbar = document.querySelector('.floating-toolbar');
+    
+    console.log('读取操作栏设置:', showActionBar);
+    
+    if (toolbar) {
+      if (showActionBar) {
+        toolbar.style.display = 'flex';
+        console.log('显示浮动工具栏');
+      } else {
+        toolbar.style.display = 'none';
+        console.log('隐藏浮动工具栏');
+      }
+    }
+  });
+}
+
+// 监听设置变化
+chrome.storage.onChanged.addListener((changes, namespace) => {
+  if (namespace === 'sync' && changes.showActionBar) {
+    const newValue = changes.showActionBar.newValue;
+    const toolbar = document.querySelector('.floating-toolbar');
+    
+    console.log('操作栏设置已更新:', newValue);
+    
+    if (toolbar) {
+      if (newValue !== false) {
+        toolbar.style.display = 'flex';
+        console.log('显示浮动工具栏');
+      } else {
+        toolbar.style.display = 'none';
+        console.log('隐藏浮动工具栏');
+      }
+    }
+  }
+});
+
 // 工具栏按钮功能
 document.addEventListener('DOMContentLoaded', function() {
+  // 初始化工具栏显示状态
+  initializeToolbarVisibility();
+  
   const refreshBtn = document.getElementById('refreshBtn');
   const homeBtn = document.getElementById('homeBtn');
   const iframe = document.getElementById('jikeIframe');

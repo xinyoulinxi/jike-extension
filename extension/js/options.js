@@ -112,12 +112,14 @@ function loadSettings() {
   console.log('开始加载设置...');
   chrome.storage.sync.get({
     postCount: 10,
-    directSidePanel: false
+    directSidePanel: false,
+    showActionBar: true
   }, function(items) {
     console.log('设置加载完成:', items);
     
     const postCountInput = document.getElementById('postCount');
     const directSidePanelInput = document.getElementById('directSidePanel');
+    const showActionBarInput = document.getElementById('showActionBar');
     
     if (postCountInput) {
       postCountInput.value = items.postCount;
@@ -127,6 +129,11 @@ function loadSettings() {
     if (directSidePanelInput) {
       directSidePanelInput.checked = items.directSidePanel;
       console.log('设置直接打开侧边栏:', items.directSidePanel);
+    }
+    
+    if (showActionBarInput) {
+      showActionBarInput.checked = items.showActionBar;
+      console.log('设置显示操作栏:', items.showActionBar);
     }
   });
 }
@@ -140,9 +147,10 @@ function handleSaveSettings() {
   
   const postCountInput = document.getElementById('postCount');
   const directSidePanelInput = document.getElementById('directSidePanel');
+  const showActionBarInput = document.getElementById('showActionBar');
   const saveButton = document.getElementById('saveSettings');
   
-  if (!postCountInput || !directSidePanelInput) {
+  if (!postCountInput || !directSidePanelInput || !showActionBarInput) {
     console.error('设置输入元素未找到');
     showStatus('输入元素未找到', 'error');
     return;
@@ -154,10 +162,12 @@ function handleSaveSettings() {
   
   const postCountRaw = postCountInput.value.trim();
   const directSidePanel = directSidePanelInput.checked;
+  const showActionBar = showActionBarInput.checked;
   
   console.log('准备保存设置:', { 
     postCountRaw, 
-    directSidePanel
+    directSidePanel,
+    showActionBar
   });
   
   // 验证帖子数量
@@ -183,14 +193,15 @@ function handleSaveSettings() {
   // 执行保存
   chrome.storage.sync.set({
     postCount: postCount,
-    directSidePanel: directSidePanel
+    directSidePanel: directSidePanel,
+    showActionBar: showActionBar
   }, function() {
     if (chrome.runtime.lastError) {
       console.error('设置保存失败:', chrome.runtime.lastError);
       showStatus('设置保存失败: ' + chrome.runtime.lastError.message, 'error');
       resetSaveButton();
     } else {
-      console.log('设置保存成功:', { postCount, directSidePanel });
+      console.log('设置保存成功:', { postCount, directSidePanel, showActionBar });
       showStatus('设置保存成功！', 'success');
       
       // 重置按钮状态
