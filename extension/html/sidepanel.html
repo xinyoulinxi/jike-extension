@@ -72,23 +72,18 @@
     .toolbar-btn {
       width: 38px;
       height: 38px;
-      border: none;
-      border-radius: 10px;
-      background: rgba(255, 255, 255, 0.2);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
+      border: 1px solid #e1e8ed;
+      border-radius: 8px;
+      background: #ffffff;
       color: #495057;
       cursor: pointer;
       display: flex;
       align-items: center;
       justify-content: center;
-      transition: all 0.3s ease;
+      transition: all 0.2s ease;
       position: relative;
       overflow: hidden;
-      border: 1px solid rgba(255, 255, 255, 0.3);
-      box-shadow: 
-        0 2px 8px rgba(0, 0, 0, 0.1),
-        inset 0 1px 0 rgba(255, 255, 255, 0.3);
+      box-shadow: 0 2px 4px rgba(0, 0, 0, 0.05);
     }
     
     .toolbar-btn::before {
@@ -98,23 +93,21 @@
       left: 0;
       right: 0;
       bottom: 0;
-      background: linear-gradient(135deg, #E6C200, #D4AF37);
+      background: #007bff;
       opacity: 0;
-      transition: opacity 0.3s ease;
-      border-radius: 10px;
+      transition: opacity 0.2s ease;
+      border-radius: 8px;
     }
     
     .toolbar-btn:hover {
       transform: translateY(-1px);
-      background: rgba(255, 255, 255, 0.1);
-      box-shadow: 
-        0 6px 16px rgba(230, 194, 0, 0.25),
-        inset 0 1px 0 rgba(255, 255, 255, 0.4);
-      border-color: rgba(230, 194, 0, 0.4);
+      background: #f8f9fa;
+      box-shadow: 0 4px 12px rgba(0, 123, 255, 0.15);
+      border-color: #007bff;
     }
     
     .toolbar-btn:hover::before {
-      opacity: 1;
+      opacity: 0.1;
     }
     
     .toolbar-btn:active {
@@ -124,13 +117,13 @@
     .toolbar-btn svg {
       width: 18px;
       height: 18px;
-      transition: all 0.3s ease;
+      transition: all 0.2s ease;
       position: relative;
       z-index: 1;
     }
     
     .toolbar-btn:hover svg {
-      color: white;
+      color: #007bff;
     }
     
     .toolbar-btn.refresh:hover svg {
@@ -139,10 +132,6 @@
     
     .toolbar-btn.home:hover svg {
       transform: scale(1.1);
-    }
-    
-    .toolbar-btn.download::before {
-      background: linear-gradient(135deg, #667eea, #764ba2);
     }
     
     .toolbar-btn.download:hover svg {

@@ -109,6 +109,21 @@ window.addEventListener('message', function(event) {
       }
     }
   }
+  
+  // 处理工具栏状态查询消息
+  if (event.data.type === 'REQUEST_TOOLBAR_STATUS') {
+    const toolbar = document.querySelector('.floating-toolbar');
+    const isVisible = toolbar && toolbar.style.display !== 'none' && 
+                     window.getComputedStyle(toolbar).display !== 'none';
+    
+    console.log('响应工具栏状态查询，可见性:', isVisible);
+    
+    // 发送工具栏状态响应
+    event.source.postMessage({
+      type: 'TOOLBAR_STATUS_RESPONSE',
+      isVisible: isVisible
+    }, '*');
+  }
 });
 
 // 下载ZIP文件的函数

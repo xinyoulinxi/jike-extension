@@ -223,8 +223,8 @@ class HotComments {
     const now = new Date();
     let startDate, endDate;
 
-    // 格式: 5分钟前, 1小时前
-    const relativeMatch = timeString.match(/(\d+)\s*(分钟|小时)前/);
+    // 格式: 5分钟前, 1小时前, 1天前
+    const relativeMatch = timeString.match(/(\d+)\s*(分钟|小时|天)前/);
     if (relativeMatch) {
       const value = parseInt(relativeMatch[1]);
       const unit = relativeMatch[2];
@@ -232,9 +232,12 @@ class HotComments {
       if (unit === '分钟') {
         startDate = new Date(now.getTime() - (value + 1) * 60 * 1000);
         endDate = new Date(now.getTime() - value * 60 * 1000);
-      } else { // 小时
+      } else if (unit === '小时') {
         startDate = new Date(now.getTime() - (value + 1) * 3600 * 1000);
         endDate = new Date(now.getTime() - value * 3600 * 1000);
+      } else if (unit === '天') {
+        startDate = new Date(now.getTime() - (value + 1) * 24 * 3600 * 1000);
+        endDate = new Date(now.getTime() - value * 24 * 3600 * 1000);
       }
       return { startDate, endDate };
     }
@@ -256,7 +259,52 @@ class HotComments {
       return { startDate, endDate };
     }
     
-    // 格式: 05/21
+    // 格式: 2024/12/15普洱市 或 YYYY/MM/DD + 地名
+    const yearMonthDayLocationMatch = timeString.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})[^\d\/]+$/);
+    if (yearMonthDayLocationMatch) {
+      const year = parseInt(yearMonthDayLocationMatch[1]);
+      const month = parseInt(yearMonthDayLocationMatch[2]) - 1;
+      const day = parseInt(yearMonthDayLocationMatch[3]);
+      
+      startDate = new Date(year, month, day, 0, 0, 0, 0);
+      endDate = new Date(year, month, day, 23, 59, 59, 999);
+      
+      console.log(`解析带地名的完整日期: ${timeString} -> ${startDate.toLocaleDateString()}`);
+      return { startDate, endDate };
+    }
+    
+    // 格式: 05/21小樽厩 或 MM/DD + 地名
+    const monthDayLocationMatch = timeString.match(/^(\d{1,2})\/(\d{1,2})[^\d\/]+$/);
+    if (monthDayLocationMatch) {
+      const month = parseInt(monthDayLocationMatch[1]) - 1;
+      const day = parseInt(monthDayLocationMatch[2]);
+      
+      startDate = new Date(now.getFullYear(), month, day, 0, 0, 0, 0);
+      endDate = new Date(now.getFullYear(), month, day, 23, 59, 59, 999);
+      
+      if (startDate > now) {
+          startDate.setFullYear(startDate.getFullYear() - 1);
+          endDate.setFullYear(endDate.getFullYear() - 1);
+      }
+      
+      console.log(`解析带地名的月日: ${timeString} -> ${startDate.toLocaleDateString()}`);
+      return { startDate, endDate };
+    }
+
+    // 格式: 2021/11/21 或 YYYY/MM/DD (不带地名)
+    const yearMonthDayMatch = timeString.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
+    if (yearMonthDayMatch) {
+      const year = parseInt(yearMonthDayMatch[1]);
+      const month = parseInt(yearMonthDayMatch[2]) - 1;
+      const day = parseInt(yearMonthDayMatch[3]);
+      
+      startDate = new Date(year, month, day, 0, 0, 0, 0);
+      endDate = new Date(year, month, day, 23, 59, 59, 999);
+      
+      return { startDate, endDate };
+    }
+    
+    // 格式: 05/21 (不带地名)
     const monthDayMatch = timeString.match(/^(\d{1,2})\/(\d{1,2})$/);
     if (monthDayMatch) {
       const month = parseInt(monthDayMatch[1]) - 1;
@@ -269,19 +317,6 @@ class HotComments {
           startDate.setFullYear(startDate.getFullYear() - 1);
           endDate.setFullYear(endDate.getFullYear() - 1);
       }
-      
-      return { startDate, endDate };
-    }
-
-    // 格式: 2021/11/21 或 YYYY/MM/DD
-    const yearMonthDayMatch = timeString.match(/^(\d{4})\/(\d{1,2})\/(\d{1,2})$/);
-    if (yearMonthDayMatch) {
-      const year = parseInt(yearMonthDayMatch[1]);
-      const month = parseInt(yearMonthDayMatch[2]) - 1;
-      const day = parseInt(yearMonthDayMatch[3]);
-      
-      startDate = new Date(year, month, day, 0, 0, 0, 0);
-      endDate = new Date(year, month, day, 23, 59, 59, 999);
       
       return { startDate, endDate };
     }
@@ -418,7 +453,7 @@ class HotComments {
 
     listElement.innerHTML = comments.map((comment, index) => {
       const likedClass = comment.liked ? 'liked' : '';
-      const bestCommentBadge = index === 0 && comment.likeCount > 0 ? '<span class="best-comment-badge">热评</span>' : '';
+      const bestCommentBadge = index === 0 && comment.likeCount > 20 ? '<span class="best-comment-badge">热评</span>' : '';
       return `
       <div class="hot-comment-item">
         <div class="comment-user">

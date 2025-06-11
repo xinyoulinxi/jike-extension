@@ -92,6 +92,51 @@ function initDownloadFeature() {
 
 // 检查并注入下载按钮
 function checkAndInjectDownloadButton() {
+  // 检查是否在side panel中且工具栏可见
+  if (window.parent !== window) {
+    // 在iframe中运行，通过消息询问工具栏状态
+    try {
+      window.parent.postMessage({
+        type: 'REQUEST_TOOLBAR_STATUS'
+      }, '*');
+      
+      // 等待响应，如果工具栏可见则不注入
+      const handleToolbarResponse = (event) => {
+        if (event.data.type === 'TOOLBAR_STATUS_RESPONSE') {
+          window.removeEventListener('message', handleToolbarResponse);
+          
+          if (event.data.isVisible) {
+            console.log('检测到side panel工具栏可见，跳过页面内下载按钮注入');
+            return;
+          } else {
+            // 工具栏不可见，继续注入逻辑
+            proceedWithInjection();
+          }
+        }
+      };
+      
+      window.addEventListener('message', handleToolbarResponse);
+      
+      // 设置超时，如果没有响应则默认注入
+      setTimeout(() => {
+        window.removeEventListener('message', handleToolbarResponse);
+        console.log('未收到工具栏状态响应，默认注入下载按钮');
+        proceedWithInjection();
+      }, 100);
+      
+      return;
+    } catch (error) {
+      console.log('检查工具栏状态失败，继续注入:', error);
+      // 发生错误时继续注入
+    }
+  }
+  
+  // 不在iframe中，直接注入
+  proceedWithInjection();
+}
+
+// 执行注入逻辑的函数
+function proceedWithInjection() {
   // 检查是否在个人页面
   if (!PostDownloader.isUserProfilePage()) {
     return;
@@ -144,23 +189,32 @@ function injectProfileDownloadButton(username) {
     display: 'inline-flex',
     alignItems: 'center',
     justifyContent: 'center',
-    padding: '6px 16px',
-    fontSize: '15px',
+    padding: '8px 14px',
+    fontSize: '14px',
     fontWeight: '500',
-    borderRadius: '999px',
+    borderRadius: '8px',
     cursor: 'pointer',
-    backgroundColor: 'rgba(255, 201, 0, 0.12)',
-    color: '#E39F00',
-    border: '1px solid rgba(255, 201, 0, 0.2)',
+    backgroundColor: '#ffffff',
+    color: '#495057',
+    border: '1px solid #e1e8ed',
     marginLeft: '12px',
     transition: 'all 0.2s ease',
+    boxShadow: '0 2px 4px rgba(0, 0, 0, 0.05)',
   });
 
   profileDownloadBtn.onmouseover = () => {
-    profileDownloadBtn.style.backgroundColor = 'rgba(255, 201, 0, 0.2)';
+    profileDownloadBtn.style.backgroundColor = '#f8f9fa';
+    profileDownloadBtn.style.borderColor = '#007bff';
+    profileDownloadBtn.style.color = '#007bff';
+    profileDownloadBtn.style.transform = 'translateY(-1px)';
+    profileDownloadBtn.style.boxShadow = '0 4px 12px rgba(0, 123, 255, 0.15)';
   };
   profileDownloadBtn.onmouseout = () => {
-    profileDownloadBtn.style.backgroundColor = 'rgba(255, 201, 0, 0.12)';
+    profileDownloadBtn.style.backgroundColor = '#ffffff';
+    profileDownloadBtn.style.borderColor = '#e1e8ed';
+    profileDownloadBtn.style.color = '#495057';
+    profileDownloadBtn.style.transform = 'translateY(0)';
+    profileDownloadBtn.style.boxShadow = '0 2px 4px rgba(0, 0, 0, 0.05)';
   };
   
   // 添加点击事件

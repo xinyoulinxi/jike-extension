@@ -300,11 +300,11 @@ class PostDownloader {
             return;
           }
           
-          this.downloadSettings.downloadImages = result.downloadImages !== false;
-          this.downloadSettings.generateHTML = result.generateHTML !== false;
-          
+        this.downloadSettings.downloadImages = result.downloadImages !== false;
+        this.downloadSettings.generateHTML = result.generateHTML !== false;
+        
           console.log('✅ 下载设置已加载:', this.downloadSettings);
-          resolve();
+        resolve();
         });
       } catch (error) {
         clearTimeout(timeout);
@@ -650,38 +650,62 @@ class PostDownloader {
     const downloadImagesCheck = modal.querySelector('#downloadImagesCheck');
     const generateHTMLCheck = modal.querySelector('#generateHTMLCheck');
 
-    // 头部关闭按钮
-    closeBtn.addEventListener('click', async () => {
+    // 安全关闭弹窗的通用方法
+    const safeCloseModal = async () => {
       if (this.isDownloading) {
-        // 下载过程中提供确认关闭选项
         const confirmClose = await this.showConfirmDialog(
           '下载正在进行中，确定要关闭吗？\n关闭后下载将继续在后台进行。',
           '确认关闭'
         );
         if (confirmClose) {
+          // 重置下载状态
+          this.isDownloading = false;
           modal.remove();
+          return true;
         }
+        return false;
       } else {
         modal.remove();
+        return true;
       }
+    };
+
+    // 头部关闭按钮
+    closeBtn.addEventListener('click', async () => {
+      await safeCloseModal();
     });
 
     // 点击弹窗外部关闭
     modal.addEventListener('click', async (e) => {
       if (e.target === modal) {
-        if (this.isDownloading) {
-          const confirmClose = await this.showConfirmDialog(
-            '下载正在进行中，确定要关闭吗？\n关闭后下载将继续在后台进行。',
-            '确认关闭'
-          );
-          if (confirmClose) {
-            modal.remove();
-          }
-        } else {
-          modal.remove();
-        }
+        await safeCloseModal();
       }
     });
+
+    // ESC键关闭
+    const handleEscKey = async (e) => {
+      if (e.key === 'Escape' && document.body.contains(modal)) {
+        e.preventDefault();
+        const closed = await safeCloseModal();
+        if (closed) {
+          document.removeEventListener('keydown', handleEscKey);
+        }
+      }
+    };
+    document.addEventListener('keydown', handleEscKey);
+
+    // 弹窗被移除时清理ESC监听器
+    const observer = new MutationObserver((mutations) => {
+      mutations.forEach((mutation) => {
+        mutation.removedNodes.forEach((node) => {
+          if (node === modal) {
+            document.removeEventListener('keydown', handleEscKey);
+            observer.disconnect();
+          }
+        });
+      });
+    });
+    observer.observe(document.body, { childList: true });
 
     optionBtns.forEach(btn => {
       btn.addEventListener('click', async () => {
@@ -734,8 +758,8 @@ class PostDownloader {
       if (count === 'all') {
         posts = await this.downloadAllPosts(username);
       } else {
-        posts = await this.apiService.fetchUserPosts(username, parseInt(count));
-        console.log(`REST API成功获取${posts.length}条帖子`);
+            posts = await this.apiService.fetchUserPosts(username, parseInt(count));
+            console.log(`REST API成功获取${posts.length}条帖子`);
       }
 
       if (posts.length === 0) {
@@ -785,6 +809,10 @@ class PostDownloader {
 
     } catch (error) {
       console.error('下载失败:', error);
+      
+      // 确保在错误情况下重置状态
+      this.isDownloading = false;
+      
       progressText.innerHTML = `
         <div style="color: #ff4444; text-align: center;">
           <div style="font-weight: bold; margin-bottom: 8px;">下载失败</div>
@@ -804,6 +832,7 @@ class PostDownloader {
       `;
       retryBtn.onclick = () => {
         modal.remove();
+        // 状态已在catch中重置，这里只是保险
         this.isDownloading = false;
         setTimeout(() => this.showDownloadOptions(username), 100);
       };
@@ -816,6 +845,7 @@ class PostDownloader {
       `;
       closeBtn.onclick = () => {
         modal.remove();
+        // 状态已在catch中重置，这里只是保险
         this.isDownloading = false;
       };
       
@@ -857,7 +887,7 @@ class PostDownloader {
   // 下载所有帖子（使用REST API）
   async downloadAllPosts(username) {
     console.log('开始使用REST API下载所有帖子...');
-    return await this.downloadAllPostsViaREST(username);
+        return await this.downloadAllPostsViaREST(username);
   }
 
   // 使用REST API下载所有帖子（保持兼容性）
@@ -970,7 +1000,7 @@ class PostDownloader {
     if (modal) {
       const statsPreview = modal.querySelector('.stats-preview');
       if (statsPreview) {
-      statsPreview.innerHTML = `
+        statsPreview.innerHTML = `
           ${tempStats.totalPosts}条帖子 | ${tempStats.totalLikes}点赞 | ${tempStats.totalComments}评论 | ${tempStats.totalReposts}转发 | ${tempStats.totalImages}张图片
         `;
       }
@@ -1381,19 +1411,166 @@ class PostDownloader {
         .header {
             background: linear-gradient(135deg, var(--primary-color), #8a7bd6);
             color: white;
-            padding: 30px;
-            text-align: center;
+            padding: 40px 30px;
             margin-bottom: 20px;
         }
         
-        .header h1 {
-            margin: 0 0 10px 0;
-            font-size: 2em;
+        .header-content {
+            max-width: 1200px;
+            margin: 0 auto;
+            display: flex;
+            align-items: center;
+            gap: 30px;
+            flex-wrap: wrap;
         }
         
-        .header p {
-            margin: 5px 0;
+        .user-avatar {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            border: 4px solid rgba(255,255,255,0.3);
+            object-fit: cover;
+            flex-shrink: 0;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.2);
+        }
+        
+        .user-info {
+            flex: 1;
+            min-width: 300px;
+        }
+        
+        .user-info h1 {
+            margin: 0 0 10px 0;
+            font-size: 2.5em;
+            font-weight: 700;
+        }
+        
+        .user-meta {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            margin-bottom: 15px;
             opacity: 0.9;
+        }
+        
+        .user-meta span {
+            display: flex;
+            align-items: center;
+            gap: 5px;
+            font-size: 0.95em;
+        }
+        
+        .user-bio {
+            font-size: 1.1em;
+            line-height: 1.6;
+            opacity: 0.95;
+            max-width: 600px;
+        }
+        
+        .download-info {
+            text-align: right;
+            opacity: 0.8;
+            font-size: 0.9em;
+        }
+        
+        .stats-overview {
+            background: var(--card-background-color);
+            margin: 0 20px 20px;
+            border-radius: 12px;
+            padding: 30px;
+            box-shadow: var(--shadow);
+        }
+        
+        .stats-title {
+            text-align: center;
+            margin-bottom: 25px;
+            font-size: 1.5em;
+            font-weight: 600;
+            color: var(--primary-color);
+        }
+        
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        
+        .stat-card {
+            background: linear-gradient(135deg, var(--primary-color-light), rgba(255,255,255,0.8));
+            border-radius: 8px;
+            padding: 15px 12px;
+            text-align: center;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            min-height: 80px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .stat-card:hover {
+            border-color: var(--primary-color);
+            transform: translateY(-2px);
+            box-shadow: 0 8px 25px rgba(106, 90, 205, 0.15);
+        }
+        
+        .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary-color), #8a7bd6);
+            border-radius: 8px 8px 0 0;
+        }
+        
+        .stat-number {
+            font-size: 1.8em;
+            font-weight: 700;
+            color: var(--primary-color);
+            margin-bottom: 5px;
+            display: block;
+        }
+        
+        .stat-label {
+            font-size: 0.85em;
+            color: var(--subtle-text-color);
+            font-weight: 500;
+            line-height: 1.2;
+        }
+        
+        .engagement-stats {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-top: 20px;
+            padding-top: 20px;
+            border-top: 1px solid var(--border-color);
+        }
+        
+        .engagement-item {
+            text-align: center;
+            padding: 15px;
+            background: rgba(255,255,255,0.7);
+            border-radius: 8px;
+            border: 1px solid var(--border-color);
+        }
+        
+        .engagement-item .number {
+            font-size: 1.5em;
+            font-weight: 600;
+            color: var(--primary-color);
+            display: block;
+        }
+        
+        .engagement-item .label {
+            font-size: 0.85em;
+            color: var(--subtle-text-color);
+            margin-top: 5px;
         }
         
         .main-tabs {
@@ -2551,13 +2728,147 @@ class PostDownloader {
             color: var(--subtle-text-color);
             margin: 0;
         }
+        
+        .main-content {
+            flex-grow: 1;
+        }
+        
+        .stats-sidebar {
+            min-width: 240px;
+            width: 240px;
+            flex-shrink: 0;
+            background: var(--card-background-color);
+            border-radius: 12px;
+            padding: 20px;
+            height: fit-content;
+            max-height: 85vh;
+            overflow-y: auto;
+            position: sticky;
+            top: 20px;
+            box-shadow: var(--shadow);
+        }
+        
+        .stats-sidebar h3 {
+            margin: 0 0 20px 0;
+            color: var(--primary-color);
+            font-size: 1.1em;
+            text-align: center;
+            padding-bottom: 10px;
+            border-bottom: 2px solid var(--border-color);
+        }
+        
+        .dynamic-stats .stats-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .dynamic-stats .stat-card {
+            background: linear-gradient(135deg, var(--primary-color-light), rgba(255,255,255,0.8));
+            border-radius: 8px;
+            padding: 12px 8px;
+            text-align: center;
+            border: 2px solid transparent;
+            transition: all 0.3s ease;
+            position: relative;
+            overflow: hidden;
+            min-height: 70px;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+        }
+        
+        .dynamic-stats .stat-card:hover {
+            border-color: var(--primary-color);
+            transform: translateY(-2px);
+            box-shadow: 0 6px 20px rgba(106, 90, 205, 0.15);
+        }
+        
+        .dynamic-stats .stat-card::before {
+            content: '';
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 3px;
+            background: linear-gradient(90deg, var(--primary-color), #8a7bd6);
+            border-radius: 8px 8px 0 0;
+        }
+        
+        .dynamic-stats .stat-number {
+            font-size: 1.6em;
+            font-weight: 700;
+            color: var(--primary-color);
+            margin-bottom: 4px;
+            display: block;
+        }
+        
+        .dynamic-stats .stat-label {
+            font-size: 0.8em;
+            color: var(--subtle-text-color);
+            font-weight: 500;
+            line-height: 1.2;
+        }
+        
+        .dynamic-stats .engagement-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 15px;
+            padding-top: 15px;
+            border-top: 1px solid var(--border-color);
+        }
+        
+        .dynamic-stats .engagement-item {
+            text-align: center;
+            padding: 10px 8px;
+            background: rgba(255,255,255,0.7);
+            border-radius: 6px;
+            border: 1px solid var(--border-color);
+            transition: all 0.2s ease;
+        }
+        
+        .dynamic-stats .engagement-item:hover {
+            background: rgba(255,255,255,0.9);
+            border-color: var(--primary-color);
+        }
+        
+        .dynamic-stats .engagement-item .number {
+            font-size: 1.3em;
+            font-weight: 600;
+            color: var(--primary-color);
+            display: block;
+        }
+        
+        .dynamic-stats .engagement-item .label {
+            font-size: 0.75em;
+            color: var(--subtle-text-color);
+            margin-top: 3px;
+        }
     </style>
 </head>
 <body>
     <header class="header">
-        <h1>${userInfo.name || username} 的即刻帖子存档</h1>
-        <p>下载时间: ${now.toLocaleString('zh-CN')}</p>
-        <p><a href="https://web.okjike.com/u/${username}" target="_blank" style="color: white;">查看原页面</a></p>
+        <div class="header-content">
+            ${userInfo.profileImageUrl || userInfo.avatarImage || userInfo.avatar ? `
+                <img class="user-avatar" src="${userInfo.profileImageUrl || userInfo.avatarImage || userInfo.avatar}" alt="${userInfo.name || username}" onerror="this.style.display='none'">
+            ` : ''}
+            <div class="user-info">
+                <h1>${userInfo.name || username}</h1>
+                <div class="user-meta">
+                    <span>📅 ${now.toLocaleDateString('zh-CN')}</span>
+                    ${userInfo.location && userInfo.location.length > 0 ? `<span>📍 ${userInfo.location.join(', ')}</span>` : ''}
+                    <span>🔗 <a href="https://web.okjike.com/u/${username}" target="_blank" style="color: white;">@${username}</a></span>
+                </div>
+                ${userInfo.bio ? `<div class="user-bio">${this.formatTextWithLinks(userInfo.bio).replace(/\n/g, '<br>')}</div>` : ''}
+            </div>
+            <div class="download-info">
+                <p>下载时间</p>
+                <p><strong>${now.toLocaleString('zh-CN')}</strong></p>
+                <p style="margin-top: 10px;"><a href="https://web.okjike.com/u/${username}" target="_blank" style="color: white; text-decoration: none;">查看原页面 →</a></p>
+            </div>
+        </div>
     </header>
 
     <div class="main-tabs">
@@ -2567,8 +2878,8 @@ class PostDownloader {
 
     <!-- 帖子内容Tab -->
     <div id="posts-tab" class="tab-content active">
-        <div class="container">
-            <aside class="sidebar">
+    <div class="container">
+        <aside class="sidebar">
                 <h3>筛选与导航</h3>
                 
                 <!-- 搜索功能 -->
@@ -2577,25 +2888,25 @@ class PostDownloader {
                     <div class="search-box">
                         <input type="text" id="search-input" class="search-input" placeholder="搜索帖子内容... (多个关键字用|或｜分隔)">
                         <button class="search-clear" id="search-clear" title="清除搜索">×</button>
-                    </div>
+            </div>
                 </div>
                 
                 <div class="filter-status" id="filter-status">显示所有帖子</div>
-                <div class="filter-group">
+            <div class="filter-group">
                     <h4 class="filter-title">年份</h4>
                     <select class="filter-select" id="year-filter">
                         <option value="all">所有年份</option>
                         ${sortedYears.map(year => `<option value="${year}">${year}年</option>`).join('')}
                     </select>
-                </div>
-                <div class="filter-group">
+            </div>
+            <div class="filter-group">
                     <h4 class="filter-title">月份</h4>
                     <select class="filter-select" id="month-filter">
                         <option value="all">所有月份</option>
                         ${sortedMonths.map(month => `<option value="${month}">${month}</option>`).join('')}
                     </select>
-                </div>
-                <div class="filter-group">
+            </div>
+            <div class="filter-group">
                     <h4 class="filter-title">圈子</h4>
                     <select class="filter-select" id="topic-filter">
                         <option value="all">所有圈子</option>
@@ -2604,8 +2915,8 @@ class PostDownloader {
                 </div>
                 <div class="filter-actions">
                     <button class="clear-filters-btn" id="clear-filters">清除筛选</button>
-                </div>
-            </aside>
+            </div>
+        </aside>
             
             <main class="main-content">
                 <div class="post-type-tabs">
@@ -2613,11 +2924,11 @@ class PostDownloader {
                     <button class="post-type-tab" data-type="ORIGINAL_POST">原创</button>
                     <button class="post-type-tab" data-type="REPOST">转发</button>
                 </div>
-                <div id="posts-container">
-                ${posts.map((post, index) => {
-                    const date = new Date(post.createdAt);
-                    const year = date.getFullYear();
-                    const yearMonth = `${year}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
+            <div id="posts-container">
+            ${posts.map((post, index) => {
+                const date = new Date(post.createdAt);
+                const year = date.getFullYear();
+                const yearMonth = `${year}-${(date.getMonth() + 1).toString().padStart(2, '0')}`;
                     
                     // 图片网格类名
                     let imageGridClass = '';
@@ -2629,35 +2940,35 @@ class PostDownloader {
                         else imageGridClass = 'many-images';
                     }
 
-                    return `
-                    <div class="post" 
-                         data-post-type="${post.type === 'REPOST' ? 'REPOST' : 'ORIGINAL_POST'}" 
-                         data-topic="${post.topic ? post.topic.content : ''}"
-                         data-year="${year}"
-                         data-year-month="${yearMonth}">
-                        <div class="post-header">
-                            <h3>${index + 1}. ${this.formatDate(post.createdAt)}</h3>
+                return `
+                <div class="post" 
+                     data-post-type="${post.type === 'REPOST' ? 'REPOST' : 'ORIGINAL_POST'}" 
+                     data-topic="${post.topic ? post.topic.content : ''}"
+                     data-year="${year}"
+                     data-year-month="${yearMonth}">
+                    <div class="post-header">
+                        <h3>${index + 1}. ${this.formatDate(post.createdAt)}</h3>
                             <div class="post-badges">
                                 <span class="type-badge">
                                     ${post.type === 'REPOST' ? '转发' : '原创'}
-                                </span>
+                            </span>
                                 ${post.topic ? `<span class="topic-tag">${post.topic.content}</span>` : ''}
-                            </div>
                         </div>
-                        <div class="post-content">
+                    </div>
+                    <div class="post-content">
                             <p>${this.formatTextWithLinks(post.content || '').replace(/\n/g, '<br>')}</p>
-                            
-                            ${post.repostTarget && post.repostTarget.content ? `
-                                <div class="repost-content">
-                                    <strong>原帖内容:</strong><br>
+                        
+                        ${post.repostTarget && post.repostTarget.content ? `
+                            <div class="repost-content">
+                                <strong>原帖内容:</strong><br>
                                     ${this.formatTextWithLinks(post.repostTarget.content).replace(/\n/g, '<br>')}
-                                </div>
-                            ` : ''}
-                            
-                            ${post.pictures && post.pictures.length > 0 ? `
+                            </div>
+                        ` : ''}
+                        
+                        ${post.pictures && post.pictures.length > 0 ? `
                                 <div class="post-images ${imageGridClass}">
-                                    ${post.pictures.map((pic, picIndex) => {
-                                        const imgSrc = (this.downloadSettings.downloadImages && pic.localPath) ? pic.localPath : pic.picUrl;
+                                ${post.pictures.map((pic, picIndex) => {
+                                    const imgSrc = (this.downloadSettings.downloadImages && pic.localPath) ? pic.localPath : pic.picUrl;
                                         
                                         if (post.pictures.length === 1) {
                                             // 单张图片使用img标签保持原比例
@@ -2666,11 +2977,11 @@ class PostDownloader {
                                             // 多张图片使用div+背景图实现正方形
                                             return `<div class="post-image-item" style="background-image: url('${imgSrc}')" alt="图片${picIndex + 1}" onclick="showLightbox('${imgSrc}', ${index}, ${picIndex})" title="图片${picIndex + 1}"></div>`;
                                         }
-                                    }).join('')}
-                                </div>
-                            ` : ''}
-                        </div>
-                        <div class="post-stats">
+                                }).join('')}
+                            </div>
+                        ` : ''}
+                    </div>
+                    <div class="post-stats">
                             <span class="stat-item">
                                 <i class="stat-icon like">
                                     <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -2705,15 +3016,67 @@ class PostDownloader {
                                 </i>
                                 ${post.shareCount || 0}
                             </span>
-                            <a href="https://web.okjike.com/originalPost/${post.id}" target="_blank" class="original-post-link">查看原帖</a>
-                        </div>
+                        <a href="https://web.okjike.com/originalPost/${post.id}" target="_blank" class="original-post-link">查看原帖</a>
                     </div>
-                `}).join('')}
                 </div>
-                <div id="no-results" class="hidden">
-                    <h3>没有找到符合条件的帖子</h3>
+            `}).join('')}
+            </div>
+            <div id="no-results" class="hidden">
+                <h3>没有找到符合条件的帖子</h3>
+            </div>
+        </main>
+        
+        <!-- 右侧统计栏 -->
+        <aside class="stats-sidebar">
+            <h3>📊 数据统计</h3>
+            <div class="dynamic-stats">
+                <div class="stats-grid">
+                    <div class="stat-card">
+                        <span class="stat-number" id="stat-total-posts">${this.stats.totalPosts}</span>
+                        <span class="stat-label">总帖子数</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-number" id="stat-original-posts">${this.stats.originalPosts}</span>
+                        <span class="stat-label">原创帖子</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-number" id="stat-reposts">${this.stats.reposts}</span>
+                        <span class="stat-label">转发帖子</span>
+                    </div>
+                    <div class="stat-card">
+                        <span class="stat-number" id="stat-total-images">${this.stats.totalImages}</span>
+                        <span class="stat-label">图片数量</span>
+                    </div>
                 </div>
-            </main>
+                
+                <div class="engagement-stats">
+                    <div class="engagement-item">
+                        <span class="number" id="stat-total-likes">${this.stats.totalLikes}</span>
+                        <div class="label">总点赞</div>
+                    </div>
+                    <div class="engagement-item">
+                        <span class="number" id="stat-total-comments">${this.stats.totalComments}</span>
+                        <div class="label">总评论</div>
+                    </div>
+                    <div class="engagement-item">
+                        <span class="number" id="stat-total-reposts">${this.stats.totalReposts}</span>
+                        <div class="label">总转发</div>
+                    </div>
+                    <div class="engagement-item">
+                        <span class="number" id="stat-total-shares">${this.stats.totalShares}</span>
+                        <div class="label">总分享</div>
+                    </div>
+                    <div class="engagement-item">
+                        <span class="number" id="stat-avg-likes">0</span>
+                        <div class="label">平均点赞</div>
+                    </div>
+                    <div class="engagement-item">
+                        <span class="number" id="stat-image-rate">0%</span>
+                        <div class="label">配图率</div>
+                    </div>
+                </div>
+            </div>
+        </aside>
         </div>
     </div>
 
@@ -2744,7 +3107,7 @@ class PostDownloader {
         <span class="lightbox-nav lightbox-prev" onclick="prevImage()">‹</span>
         <span class="lightbox-nav lightbox-next" onclick="nextImage()">›</span>
         <div class="lightbox-container">
-            <img class="lightbox-content" id="lightbox-img">
+        <img class="lightbox-content" id="lightbox-img">
         </div>
         <div class="lightbox-sidebar" id="lightbox-sidebar">
             <div class="lightbox-post-info" id="lightbox-post-info">
@@ -2942,7 +3305,7 @@ class PostDownloader {
 
         // Lightbox功能
         function showLightbox(src, postIndex, picIndex) {
-            const lightbox = document.getElementById('lightbox');
+        const lightbox = document.getElementById('lightbox');
             const img = document.getElementById('lightbox-img');
             const info = document.getElementById('lightbox-info');
             const sidebar = document.getElementById('lightbox-sidebar');
@@ -3058,7 +3421,7 @@ class PostDownloader {
         function showGalleryLightbox(index) {
             const img = allImages[index];
             const lightbox = document.getElementById('lightbox');
-            const lightboxImg = document.getElementById('lightbox-img');
+          const lightboxImg = document.getElementById('lightbox-img');
             const info = document.getElementById('lightbox-info');
             const postInfo = document.getElementById('lightbox-post-info');
             
@@ -3452,9 +3815,68 @@ class PostDownloader {
             filterStatusEl.innerHTML = statusText.replace(/\\n/g, '<br>');
         }
 
+        // 动态更新统计数据
+        function updateDynamicStats(visiblePosts) {
+            const stats = {
+                totalPosts: 0,
+                originalPosts: 0,
+                reposts: 0,
+                totalLikes: 0,
+                totalComments: 0,
+                totalReposts: 0,
+                totalShares: 0,
+                totalImages: 0
+            };
+            
+            visiblePosts.forEach(post => {
+                stats.totalPosts++;
+                
+                // 从帖子数据属性中获取统计信息
+                const postType = post.dataset.postType;
+                if (postType === 'REPOST') {
+                    stats.reposts++;
+                } else {
+                    stats.originalPosts++;
+                }
+                
+                // 从帖子中提取互动数据
+                const likeCount = parseInt(post.querySelector('.stat-item .like')?.parentElement?.textContent?.trim() || 0);
+                const commentCount = parseInt(post.querySelector('.stat-item .comment')?.parentElement?.textContent?.trim() || 0);
+                const repostCount = parseInt(post.querySelector('.stat-item .repost')?.parentElement?.textContent?.trim() || 0);
+                const shareCount = parseInt(post.querySelector('.stat-item .share')?.parentElement?.textContent?.trim() || 0);
+                
+                stats.totalLikes += likeCount;
+                stats.totalComments += commentCount;
+                stats.totalReposts += repostCount;
+                stats.totalShares += shareCount;
+                
+                // 计算图片数量
+                const images = post.querySelectorAll('.post-image-item');
+                stats.totalImages += images.length;
+            });
+            
+            // 更新DOM元素
+            document.getElementById('stat-total-posts').textContent = stats.totalPosts;
+            document.getElementById('stat-original-posts').textContent = stats.originalPosts;
+            document.getElementById('stat-reposts').textContent = stats.reposts;
+            document.getElementById('stat-total-images').textContent = stats.totalImages;
+            document.getElementById('stat-total-likes').textContent = stats.totalLikes;
+            document.getElementById('stat-total-comments').textContent = stats.totalComments;
+            document.getElementById('stat-total-reposts').textContent = stats.totalReposts;
+            document.getElementById('stat-total-shares').textContent = stats.totalShares;
+            
+            // 计算平均值和百分比
+            const avgLikes = stats.totalPosts > 0 ? Math.round(stats.totalLikes / stats.totalPosts) : 0;
+            const imageRate = stats.totalPosts > 0 ? Math.round((stats.totalImages / stats.totalPosts) * 100) : 0;
+            
+            document.getElementById('stat-avg-likes').textContent = avgLikes;
+            document.getElementById('stat-image-rate').textContent = imageRate + '%';
+        }
+
         function applyFilters() {
             let visibleCount = 0;
             const totalCount = allPosts.length;
+            const visiblePosts = [];
             
             allPosts.forEach(post => {
                 const typeMatch = filters.type === 'all' || post.dataset.postType === filters.type;
@@ -3475,12 +3897,17 @@ class PostDownloader {
                 if (typeMatch && yearMatch && monthMatch && topicMatch && searchMatch) {
                     post.classList.remove('hidden');
                     visibleCount++;
+                    visiblePosts.push(post);
                 } else {
                     post.classList.add('hidden');
                 }
             });
+            
             noResultsEl.classList.toggle('hidden', visibleCount > 0);
             updateFilterStatus(visibleCount, totalCount);
+            
+            // 更新动态统计数据
+            updateDynamicStats(visiblePosts);
         }
 
         function clearAllFilters() {
@@ -3545,21 +3972,21 @@ class PostDownloader {
             if (filterElement.tagName === 'SELECT') {
                 filterElement.addEventListener('change', (e) => {
                     const filterValue = e.target.value;
-                    filters[filterType] = filterValue;
+                filters[filterType] = filterValue;
 
-                    if(filterType === 'month' && filterValue !== 'all') {
+                if(filterType === 'month' && filterValue !== 'all') {
                         const yearSelect = document.getElementById('year-filter');
                         if (yearSelect) yearSelect.value = 'all';
-                        filters.year = 'all';
-                    }
-                    if(filterType === 'year' && filterValue !== 'all') {
+                    filters.year = 'all';
+                }
+                if(filterType === 'year' && filterValue !== 'all') {
                         const monthSelect = document.getElementById('month-filter');
                         if (monthSelect) monthSelect.value = 'all';
-                        filters.month = 'all';
-                    }
+                    filters.month = 'all';
+                }
 
-                    applyFilters();
-                });
+                applyFilters();
+            });
             }
         }
 
@@ -3588,9 +4015,12 @@ class PostDownloader {
         setupFilter('year-filter');
         setupFilter('month-filter');
         setupFilter('topic-filter');
-        
+
         // 初始化筛选状态
         updateFilterStatus(allPosts.length, allPosts.length);
+        
+        // 初始化动态统计数据
+        updateDynamicStats(allPosts);
 
         // 键盘控制
         document.addEventListener('keydown', (e) => {
