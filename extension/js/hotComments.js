@@ -199,7 +199,7 @@ class HotComments {
     hotCommentsContainer.className = 'hot-comments-container';
     hotCommentsContainer.innerHTML = `
       <div class="hot-comments-header">
-        <span class="hot-comments-title">🔥 热评</span>
+        <span class="hot-comments-title">热评</span>
       </div>
       <div class="hot-comments-loading">
         <div class="loading-spinner"></div>
@@ -418,7 +418,7 @@ class HotComments {
 
     listElement.innerHTML = comments.map((comment, index) => {
       const likedClass = comment.liked ? 'liked' : '';
-      const bestCommentBadge = index === 0 && comment.likeCount > 0 ? '<span class="best-comment-badge">置顶</span>' : '';
+      const bestCommentBadge = index === 0 && comment.likeCount > 0 ? '<span class="best-comment-badge">热评</span>' : '';
       return `
       <div class="hot-comment-item">
         <div class="comment-user">

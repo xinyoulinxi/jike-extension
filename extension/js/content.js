@@ -229,7 +229,7 @@ function injectProfileDownloadButton(username) {
       const fixedContainer = document.createElement('div');
       fixedContainer.style.cssText = `
         position: fixed;
-        top: 80px;
+        top: 12px;
         right: 20px;
         z-index: 9999;
         background: white;
@@ -319,4 +319,228 @@ window.addEventListener('DOMContentLoaded', () => {
   setTimeout(() => {
     checkAndInjectDownloadButton();
   }, 3000);
-}); 
+});
+
+// === Side Panel URL同步功能 ===
+
+// 监听来自侧边栏的消息
+window.addEventListener('message', function(event) {
+  // 只处理来自Chrome extension的消息
+  if (event.source !== window.parent) {
+    return;
+  }
+  
+  // 处理URL请求
+  if (event.data.type === 'REQUEST_URL') {
+    console.log('收到URL请求，当前URL:', window.location.href);
+    // 回复当前页面URL
+    window.parent.postMessage({
+      type: 'URL_CHANGED',
+      url: window.location.href
+    }, '*');
+  }
+  
+  // 处理side panel的下载请求
+  if (event.data.type === 'START_DOWNLOAD') {
+    console.log('收到side panel下载请求:', event.data);
+    const { username, isInSidePanel } = event.data;
+    
+    // 详细的调试信息
+    console.log('下载请求调试信息:', {
+      username: username,
+      isInSidePanel: isInSidePanel,
+      postDownloaderExists: !!postDownloader,
+      PostDownloaderClass: typeof PostDownloader,
+      windowLocation: window.location.href,
+      postDownloaderType: typeof postDownloader
+    });
+    
+    if (!postDownloader) {
+      console.warn('postDownloader不存在，尝试创建新实例');
+      try {
+        if (typeof PostDownloader !== 'undefined') {
+          postDownloader = new PostDownloader();
+          console.log('成功创建postDownloader实例');
+        } else {
+          throw new Error('PostDownloader类未定义');
+        }
+      } catch (createError) {
+        console.error('创建postDownloader失败:', createError);
+        window.parent.postMessage({
+          type: 'DOWNLOAD_ERROR',
+          error: `无法创建下载器: ${createError.message}`
+        }, '*');
+        return;
+      }
+    }
+    
+    if (postDownloader && username) {
+      try {
+        console.log('在iframe内执行下载，用户名:', username);
+        
+        if (isInSidePanel) {
+          // side panel模式：重写下载器的文件下载方法
+          const originalDownloadAsZip = postDownloader.downloadAsZip.bind(postDownloader);
+          const originalDownloadMarkdownFile = postDownloader.downloadMarkdownFile.bind(postDownloader);
+          const originalDownloadHTMLFile = postDownloader.downloadHTMLFile.bind(postDownloader);
+          
+          // 重写下载方法，改为传递数据到side panel
+          postDownloader.downloadAsZip = async function(markdown, htmlContent, username, images, userInfo) {
+            console.log('重写downloadAsZip，传递数据到side panel');
+            const now = new Date();
+            const dateStr = now.toISOString().split('T')[0];
+            const displayName = userInfo && userInfo.name ? userInfo.name : username;
+            const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+            
+            // 转换images的blob为base64，因为blob无法通过postMessage传递
+            const imageData = [];
+            for (const image of images) {
+              try {
+                const base64 = await new Promise((resolve) => {
+                  const reader = new FileReader();
+                  reader.onload = () => resolve(reader.result);
+                  reader.readAsDataURL(image.blob);
+                });
+                imageData.push({
+                  filename: image.filename,
+                  data: base64
+                });
+              } catch (error) {
+                console.error('图片转换base64失败:', error);
+              }
+            }
+            
+            // 发送下载数据到side panel
+            window.parent.postMessage({
+              type: 'DOWNLOAD_DATA',
+              data: {
+                type: 'zip',
+                markdown: markdown,
+                htmlContent: htmlContent,
+                images: imageData,
+                filename: `${safeDisplayName}_即刻帖子存档_${dateStr}.zip`,
+                userInfo: userInfo,
+                stats: this.stats
+              }
+            }, '*');
+          };
+          
+          postDownloader.downloadMarkdownFile = function(markdown, username, userInfo) {
+            console.log('重写downloadMarkdownFile，传递数据到side panel');
+            const now = new Date();
+            const dateStr = now.toISOString().split('T')[0];
+            const displayName = userInfo && userInfo.name ? userInfo.name : username;
+            const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+            
+            window.parent.postMessage({
+              type: 'DOWNLOAD_DATA',
+              data: {
+                type: 'markdown',
+                content: markdown,
+                filename: `${safeDisplayName}_即刻帖子_${dateStr}.md`
+              }
+            }, '*');
+          };
+          
+          postDownloader.downloadHTMLFile = function(htmlContent, username, userInfo) {
+            console.log('重写downloadHTMLFile，传递数据到side panel');
+            const now = new Date();
+            const dateStr = now.toISOString().split('T')[0];
+            const displayName = userInfo && userInfo.name ? userInfo.name : username;
+            const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+            
+            window.parent.postMessage({
+              type: 'DOWNLOAD_DATA',
+              data: {
+                type: 'html',
+                content: htmlContent,
+                filename: `${safeDisplayName}_即刻帖子_${dateStr}.html`
+              }
+            }, '*');
+          };
+        }
+        
+        postDownloader.showDownloadOptions(username, isInSidePanel);
+      } catch (error) {
+        console.error('iframe内下载执行失败:', error);
+        // 向side panel报告错误
+        window.parent.postMessage({
+          type: 'DOWNLOAD_ERROR',
+          error: error.message
+        }, '*');
+      }
+    } else {
+      const errorMsg = !postDownloader ? 'postDownloader不可用' : '用户名无效';
+      console.error(errorMsg);
+      window.parent.postMessage({
+        type: 'DOWNLOAD_ERROR',
+        error: errorMsg
+      }, '*');
+    }
+  }
+});
+
+// 监听URL变化并主动报告给侧边栏
+let lastReportedUrl = location.href;
+
+function reportUrlChange() {
+  const currentUrl = location.href;
+  if (currentUrl !== lastReportedUrl) {
+    lastReportedUrl = currentUrl;
+    console.log('检测到URL变化，报告给侧边栏:', currentUrl);
+    
+    // 向侧边栏报告URL变化
+    try {
+      window.parent.postMessage({
+        type: 'URL_CHANGED',
+        url: currentUrl
+      }, '*');
+    } catch (e) {
+      console.log('无法发送URL变化消息:', e);
+    }
+  }
+}
+
+// 使用 MutationObserver 监听页面变化
+const urlObserver = new MutationObserver(() => {
+  reportUrlChange();
+});
+
+// 开始观察
+urlObserver.observe(document, { 
+  childList: true, 
+  subtree: true,
+  attributes: true,
+  attributeFilter: ['href']
+});
+
+// 使用 popstate 监听浏览器导航
+window.addEventListener('popstate', () => {
+  setTimeout(reportUrlChange, 100);
+});
+
+// 使用 pushstate 和 replacestate 的代理
+const originalPushState = history.pushState;
+const originalReplaceState = history.replaceState;
+
+history.pushState = function(...args) {
+  originalPushState.apply(history, args);
+  setTimeout(reportUrlChange, 100);
+};
+
+history.replaceState = function(...args) {
+  originalReplaceState.apply(history, args);
+  setTimeout(reportUrlChange, 100);
+};
+
+// 定期检查URL变化（备用机制）
+setInterval(() => {
+  reportUrlChange();
+}, 2000);
+
+// 页面加载完成后立即报告当前URL
+setTimeout(() => {
+  reportUrlChange();
+}, 500);
+
+console.log('jike plus content script 初始化完成，包含URL同步功能'); 

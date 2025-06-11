@@ -201,7 +201,7 @@
 /* 个人页面下载按钮 */
 .profile-download-btn {
   position: fixed;
-  top: 80px;
+  top: 12px;
   right: 20px;
   z-index: 1000;
   background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
@@ -293,7 +293,7 @@
   }
   
   .profile-download-btn {
-    top: 60px;
+    top: 12px;
     right: 10px;
     padding: 10px 16px;
     font-size: 13px;

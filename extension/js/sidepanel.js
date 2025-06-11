@@ -1,5 +1,29 @@
 console.log('jike plus 侧边栏加载完成');
 
+// 全局变量存储当前URL
+let currentIframeUrl = 'https://web.okjike.com';
+
+// 检查是否为个人主页
+function isUserProfilePage(url) {
+  return url && url.match(/\/u\/([^\/\?]+)/);
+}
+
+// 更新下载按钮显示状态
+function updateDownloadButtonVisibility() {
+  const downloadBtn = document.getElementById('downloadBtn');
+  if (!downloadBtn) return;
+  
+  const isProfilePage = isUserProfilePage(currentIframeUrl);
+  
+  if (isProfilePage) {
+    downloadBtn.style.display = 'flex';
+    console.log('显示下载按钮 - 当前在个人主页:', currentIframeUrl);
+  } else {
+    downloadBtn.style.display = 'none';
+    console.log('隐藏下载按钮 - 当前不在个人主页:', currentIframeUrl);
+  }
+}
+
 // 控制浮动工具栏显示/隐藏
 function initializeToolbarVisibility() {
   chrome.storage.sync.get(['showActionBar'], (result) => {
@@ -12,12 +36,167 @@ function initializeToolbarVisibility() {
       if (showActionBar) {
         toolbar.style.display = 'flex';
         console.log('显示浮动工具栏');
+        // 初始化下载按钮状态
+        setTimeout(updateDownloadButtonVisibility, 100);
       } else {
         toolbar.style.display = 'none';
         console.log('隐藏浮动工具栏');
       }
     }
   });
+}
+
+// 监听来自iframe内容脚本的消息
+window.addEventListener('message', function(event) {
+  // 确保消息来自即刻网站
+  if (event.origin !== 'https://web.okjike.com') {
+    return;
+  }
+  
+  // 处理URL更新消息
+  if (event.data.type === 'URL_CHANGED') {
+    currentIframeUrl = event.data.url;
+    console.log('接收到iframe URL更新:', currentIframeUrl);
+    // URL变化时更新下载按钮状态
+    updateDownloadButtonVisibility();
+  }
+  
+  // 处理下载错误消息
+  if (event.data.type === 'DOWNLOAD_ERROR') {
+    console.error('iframe下载执行失败:', event.data.error);
+    alert(`下载失败: ${event.data.error}`);
+    
+    // 恢复下载按钮状态
+    const downloadBtn = document.getElementById('downloadBtn');
+    if (downloadBtn) {
+      downloadBtn.style.pointerEvents = 'auto';
+      downloadBtn.style.opacity = '1';
+    }
+  }
+  
+  // 处理下载数据消息
+  if (event.data.type === 'DOWNLOAD_DATA') {
+    console.log('收到下载数据:', event.data.data);
+    const downloadData = event.data.data;
+    
+    try {
+      if (downloadData.type === 'zip') {
+        downloadZipFile(downloadData);
+      } else if (downloadData.type === 'markdown') {
+        downloadTextFile(downloadData.content, downloadData.filename, 'text/markdown;charset=utf-8');
+      } else if (downloadData.type === 'html') {
+        downloadTextFile(downloadData.content, downloadData.filename, 'text/html;charset=utf-8');
+      }
+      
+      console.log('文件下载触发成功');
+      
+      // 恢复下载按钮状态
+      const downloadBtn = document.getElementById('downloadBtn');
+      if (downloadBtn) {
+        downloadBtn.style.pointerEvents = 'auto';
+        downloadBtn.style.opacity = '1';
+      }
+      
+    } catch (error) {
+      console.error('side panel文件下载失败:', error);
+      alert(`文件下载失败: ${error.message}`);
+      
+      // 恢复下载按钮状态
+      const downloadBtn = document.getElementById('downloadBtn');
+      if (downloadBtn) {
+        downloadBtn.style.pointerEvents = 'auto';
+        downloadBtn.style.opacity = '1';
+      }
+    }
+  }
+});
+
+// 下载ZIP文件的函数
+async function downloadZipFile(data) {
+  console.log('开始创建ZIP文件');
+  
+  try {
+    // 使用postDownloader.js中的SimpleZip类
+    const zip = new SimpleZip();
+    
+    // 添加markdown文件
+    if (data.markdown) {
+      const markdownFileName = data.filename.replace('.zip', '.md');
+      zip.file(markdownFileName, data.markdown);
+    }
+    
+    // 添加HTML文件
+    if (data.htmlContent) {
+      const htmlFileName = data.filename.replace('.zip', '.html');
+      zip.file(htmlFileName, data.htmlContent);
+    }
+    
+    // 添加图片
+    for (const image of data.images) {
+      try {
+        // 将base64转换回blob
+        const response = await fetch(image.data);
+        const blob = await response.blob();
+        zip.file(image.filename, blob);
+      } catch (error) {
+        console.error('图片转换失败:', image.filename, error);
+      }
+    }
+    
+    // 添加统计信息
+    if (data.stats) {
+      const statsData = {
+        downloadDate: new Date().toISOString(),
+        stats: data.stats,
+        userInfo: data.userInfo
+      };
+      zip.file('stats.json', JSON.stringify(statsData, null, 2));
+    }
+    
+    // 生成ZIP文件
+    const zipBlob = await zip.generateAsync({ type: 'blob' });
+    
+    // 下载文件
+    downloadBlob(zipBlob, data.filename);
+    
+  } catch (error) {
+    console.error('ZIP文件创建失败:', error);
+    
+    // 如果ZIP创建失败，至少下载markdown文件
+    if (data.markdown) {
+      const markdownFileName = data.filename.replace('.zip', '.md');
+      downloadTextFile(data.markdown, markdownFileName, 'text/markdown;charset=utf-8');
+    }
+    
+    // 如果有HTML文件也下载
+    if (data.htmlContent) {
+      const htmlFileName = data.filename.replace('.zip', '.html');
+      downloadTextFile(data.htmlContent, htmlFileName, 'text/html;charset=utf-8');
+    }
+    
+    throw new Error(`ZIP打包失败，已下载单独文件: ${error.message}`);
+  }
+}
+
+// 下载文本文件的函数
+function downloadTextFile(content, filename, mimeType) {
+  const blob = new Blob([content], { type: mimeType });
+  downloadBlob(blob, filename);
+}
+
+// 通用的blob下载函数
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  a.style.display = 'none';
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  URL.revokeObjectURL(url);
+  
+  console.log(`文件下载完成: ${filename}`);
 }
 
 // 监听设置变化
@@ -63,16 +242,20 @@ document.addEventListener('DOMContentLoaded', function() {
   // 刷新按钮事件
   if (refreshBtn) {
     refreshBtn.addEventListener('click', function() {
-      console.log('点击刷新按钮');
+      console.log('点击刷新按钮，当前URL:', currentIframeUrl);
       
       // 添加加载状态
       refreshBtn.style.pointerEvents = 'none';
       refreshBtn.style.opacity = '0.6';
       
-      // 刷新iframe
+      // 使用当前实际URL刷新iframe，而不是初始的src
       if (iframe) {
-        iframe.src = iframe.src;
-        console.log('刷新iframe:', iframe.src);
+        const urlToRefresh = currentIframeUrl || iframe.src;
+        iframe.src = urlToRefresh;
+        console.log('刷新iframe到URL:', urlToRefresh);
+        
+        // 更新存储的URL
+        currentIframeUrl = urlToRefresh;
       }
       
       // 1.5秒后恢复按钮状态
@@ -96,6 +279,10 @@ document.addEventListener('DOMContentLoaded', function() {
       if (iframe) {
         iframe.src = 'https://web.okjike.com';
         console.log('导航到主页');
+        // 更新当前URL
+        currentIframeUrl = 'https://web.okjike.com';
+        // 更新下载按钮状态（回到主页需要隐藏下载按钮）
+        updateDownloadButtonVisibility();
       }
       
       // 1.5秒后恢复按钮状态
@@ -109,32 +296,36 @@ document.addEventListener('DOMContentLoaded', function() {
   // 下载按钮事件
   if (downloadBtn) {
     downloadBtn.addEventListener('click', function() {
-      console.log('点击下载按钮');
+      console.log('点击下载按钮，当前URL:', currentIframeUrl);
       
       try {
-        // 尝试从iframe获取当前URL
-        let currentUrl = '';
-        try {
-          currentUrl = iframe.contentWindow.location.href;
-        } catch (e) {
-          // 跨域限制，使用iframe的src
-          currentUrl = iframe.src;
-        }
-        
-        console.log('当前iframe URL:', currentUrl);
-        
-        // 检查是否在用户主页
-        const userMatch = currentUrl.match(/\/u\/([^\/\?]+)/);
+        // 由于按钮只在个人主页显示，直接提取用户名
+        const userMatch = currentIframeUrl.match(/\/u\/([^\/\?]+)/);
         if (userMatch) {
           const username = userMatch[1];
-          console.log('检测到用户主页，用户名:', username);
+          console.log('开始下载，用户名:', username);
           
           // 添加加载状态
           downloadBtn.style.pointerEvents = 'none';
           downloadBtn.style.opacity = '0.6';
           
-          // 显示下载选项
-          postDownloader.showDownloadOptions(username, true);
+          // 通过消息传递让iframe内的页面执行下载
+          if (iframe && iframe.contentWindow) {
+            try {
+              iframe.contentWindow.postMessage({
+                type: 'START_DOWNLOAD',
+                username: username,
+                isInSidePanel: true
+              }, 'https://web.okjike.com');
+              console.log('已发送下载指令到iframe');
+            } catch (e) {
+              console.error('发送下载指令失败:', e);
+              alert('下载功能暂时不可用，请稍后再试');
+            }
+          } else {
+            console.error('iframe不可用');
+            alert('下载功能暂时不可用，请稍后再试');
+          }
           
           // 2秒后恢复按钮状态
           setTimeout(() => {
@@ -143,13 +334,31 @@ document.addEventListener('DOMContentLoaded', function() {
           }, 2000);
           
         } else {
-          alert('请先导航到用户主页 (web.okjike.com/u/用户名)');
+          console.error('无法提取用户名，URL:', currentIframeUrl);
+          alert('获取用户信息失败，请稍后重试');
         }
         
       } catch (error) {
         console.error('下载功能出错:', error);
         alert('下载功能暂时不可用，请稍后再试');
       }
+    });
+  }
+  
+  // iframe加载完成后立即请求URL更新
+  if (iframe) {
+    iframe.addEventListener('load', function() {
+      console.log('iframe加载完成，请求URL更新');
+      // 延迟一下确保页面完全加载
+      setTimeout(() => {
+        try {
+          iframe.contentWindow.postMessage({ type: 'REQUEST_URL' }, 'https://web.okjike.com');
+        } catch (e) {
+          console.log('无法发送URL请求消息:', e);
+        }
+        // 更新下载按钮状态
+        updateDownloadButtonVisibility();
+      }, 1000);
     });
   }
 });
@@ -173,18 +382,16 @@ window.addEventListener('load', hidePinButton);
 
 const iframe = document.getElementById('jikeIframe');
 
-// 监听iframe导航事件
-let lastUrl = '';
+// 定期请求URL更新（作为备用机制）
 setInterval(() => {
   try {
-    if (iframe && iframe.contentWindow && iframe.contentWindow.location.href !== lastUrl) {
-      lastUrl = iframe.contentWindow.location.href;
-      console.log('页面导航到:', lastUrl);
+    if (iframe && iframe.contentWindow) {
+      iframe.contentWindow.postMessage({ type: 'REQUEST_URL' }, 'https://web.okjike.com');
     }
   } catch (e) {
-    // 跨域限制，忽略错误
+    // 忽略跨域错误
   }
-}, 1000);
+}, 3000); // 每3秒请求一次
 
 // 页面可见性变化事件
 document.addEventListener('visibilitychange', () => {
@@ -192,6 +399,16 @@ document.addEventListener('visibilitychange', () => {
     console.log('侧边栏变为可见');
     // 再次尝试隐藏固定按钮
     setTimeout(hidePinButton, 100);
+    // 请求URL更新
+    try {
+      if (iframe && iframe.contentWindow) {
+        iframe.contentWindow.postMessage({ type: 'REQUEST_URL' }, 'https://web.okjike.com');
+      }
+    } catch (e) {
+      // 忽略跨域错误
+    }
+    // 更新下载按钮状态
+    setTimeout(updateDownloadButtonVisibility, 200);
   } else {
     console.log('侧边栏变为隐藏');
   }

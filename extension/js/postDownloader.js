@@ -317,13 +317,122 @@ class PostDownloader {
     });
   }
 
+  // 创建自定义提示对话框
+  showAlertDialog(message, title = '提示') {
+    return new Promise((resolve) => {
+      // 移除可能存在的旧提示对话框
+      const existingAlert = document.querySelector('.custom-alert-dialog');
+      if (existingAlert) {
+        existingAlert.remove();
+      }
+
+      // 创建提示对话框
+      const alertDialog = document.createElement('div');
+      alertDialog.className = 'custom-alert-dialog';
+      alertDialog.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10001;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      `;
+
+      alertDialog.innerHTML = `
+        <div style="
+          background: white;
+          border-radius: 12px;
+          padding: 24px;
+          min-width: 300px;
+          max-width: 400px;
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+          text-align: center;
+        ">
+          <h3 style="
+            margin: 0 0 16px 0;
+            color: #333;
+            font-size: 18px;
+            font-weight: 600;
+          ">${title}</h3>
+          <p style="
+            margin: 0 0 24px 0;
+            color: #666;
+            line-height: 1.5;
+            white-space: pre-line;
+          ">${message}</p>
+          <div style="
+            display: flex;
+            justify-content: center;
+          ">
+            <button class="alert-ok" style="
+              background: #007bff;
+              color: white;
+              border: none;
+              padding: 10px 20px;
+              border-radius: 8px;
+              cursor: pointer;
+              font-size: 14px;
+              font-weight: 500;
+              transition: background-color 0.2s ease;
+            ">确定</button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(alertDialog);
+
+      // 绑定事件
+      const okBtn = alertDialog.querySelector('.alert-ok');
+
+      const cleanup = () => {
+        alertDialog.remove();
+      };
+
+      okBtn.addEventListener('click', () => {
+        cleanup();
+        resolve();
+      });
+
+      // 点击外部关闭
+      alertDialog.addEventListener('click', (e) => {
+        if (e.target === alertDialog) {
+          cleanup();
+          resolve();
+        }
+      });
+
+      // ESC键关闭
+      const handleKeydown = (e) => {
+        if (e.key === 'Escape') {
+          cleanup();
+          document.removeEventListener('keydown', handleKeydown);
+          resolve();
+        }
+      };
+      document.addEventListener('keydown', handleKeydown);
+
+      // 样式增强
+      okBtn.addEventListener('mouseenter', () => {
+        okBtn.style.backgroundColor = '#0056b3';
+      });
+      okBtn.addEventListener('mouseleave', () => {
+        okBtn.style.backgroundColor = '#007bff';
+      });
+    });
+  }
+
   // 显示下载选项弹窗
   showDownloadOptions(username, isInSidePanel = false) {
     console.log('🚀 showDownloadOptions 被调用，用户名:', username, '侧边栏模式:', isInSidePanel);
     
     if (this.isDownloading) {
       console.log('⚠️ 正在下载中，显示警告');
-      alert('正在下载中，请稍候...');
+      this.showAlertDialog('正在下载中，请稍候...', '提示');
       return;
     }
 
@@ -400,6 +509,140 @@ class PostDownloader {
     console.log('🎉 弹窗创建完成!');
   }
 
+  // 创建自定义确认对话框
+  showConfirmDialog(message, title = '确认') {
+    return new Promise((resolve) => {
+      // 移除可能存在的旧确认对话框
+      const existingConfirm = document.querySelector('.custom-confirm-dialog');
+      if (existingConfirm) {
+        existingConfirm.remove();
+      }
+
+      // 创建确认对话框
+      const confirmDialog = document.createElement('div');
+      confirmDialog.className = 'custom-confirm-dialog';
+      confirmDialog.style.cssText = `
+        position: fixed;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background: rgba(0, 0, 0, 0.5);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        z-index: 10001;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      `;
+
+      confirmDialog.innerHTML = `
+        <div style="
+          background: white;
+          border-radius: 12px;
+          padding: 24px;
+          min-width: 300px;
+          max-width: 400px;
+          box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+          text-align: center;
+        ">
+          <h3 style="
+            margin: 0 0 16px 0;
+            color: #333;
+            font-size: 18px;
+            font-weight: 600;
+          ">${title}</h3>
+          <p style="
+            margin: 0 0 24px 0;
+            color: #666;
+            line-height: 1.5;
+            white-space: pre-line;
+          ">${message}</p>
+          <div style="
+            display: flex;
+            gap: 12px;
+            justify-content: center;
+          ">
+            <button class="confirm-cancel" style="
+              background: #f5f5f5;
+              color: #666;
+              border: none;
+              padding: 10px 20px;
+              border-radius: 8px;
+              cursor: pointer;
+              font-size: 14px;
+              font-weight: 500;
+              transition: background-color 0.2s ease;
+            ">取消</button>
+            <button class="confirm-ok" style="
+              background: #007bff;
+              color: white;
+              border: none;
+              padding: 10px 20px;
+              border-radius: 8px;
+              cursor: pointer;
+              font-size: 14px;
+              font-weight: 500;
+              transition: background-color 0.2s ease;
+            ">确定</button>
+          </div>
+        </div>
+      `;
+
+      document.body.appendChild(confirmDialog);
+
+      // 绑定事件
+      const cancelBtn = confirmDialog.querySelector('.confirm-cancel');
+      const okBtn = confirmDialog.querySelector('.confirm-ok');
+
+      const cleanup = () => {
+        confirmDialog.remove();
+      };
+
+      cancelBtn.addEventListener('click', () => {
+        cleanup();
+        resolve(false);
+      });
+
+      okBtn.addEventListener('click', () => {
+        cleanup();
+        resolve(true);
+      });
+
+      // 点击外部关闭（默认取消）
+      confirmDialog.addEventListener('click', (e) => {
+        if (e.target === confirmDialog) {
+          cleanup();
+          resolve(false);
+        }
+      });
+
+      // ESC键关闭
+      const handleKeydown = (e) => {
+        if (e.key === 'Escape') {
+          cleanup();
+          document.removeEventListener('keydown', handleKeydown);
+          resolve(false);
+        }
+      };
+      document.addEventListener('keydown', handleKeydown);
+
+      // 样式增强
+      cancelBtn.addEventListener('mouseenter', () => {
+        cancelBtn.style.backgroundColor = '#e9ecef';
+      });
+      cancelBtn.addEventListener('mouseleave', () => {
+        cancelBtn.style.backgroundColor = '#f5f5f5';
+      });
+
+      okBtn.addEventListener('mouseenter', () => {
+        okBtn.style.backgroundColor = '#0056b3';
+      });
+      okBtn.addEventListener('mouseleave', () => {
+        okBtn.style.backgroundColor = '#007bff';
+      });
+    });
+  }
+
   // 绑定弹窗事件
   bindModalEvents(modal, username) {
     const closeBtn = modal.querySelector('.download-modal-close');
@@ -407,15 +650,36 @@ class PostDownloader {
     const downloadImagesCheck = modal.querySelector('#downloadImagesCheck');
     const generateHTMLCheck = modal.querySelector('#generateHTMLCheck');
 
-    closeBtn.addEventListener('click', () => {
-      if (!this.isDownloading) {
+    // 头部关闭按钮
+    closeBtn.addEventListener('click', async () => {
+      if (this.isDownloading) {
+        // 下载过程中提供确认关闭选项
+        const confirmClose = await this.showConfirmDialog(
+          '下载正在进行中，确定要关闭吗？\n关闭后下载将继续在后台进行。',
+          '确认关闭'
+        );
+        if (confirmClose) {
+          modal.remove();
+        }
+      } else {
         modal.remove();
       }
     });
 
-    modal.addEventListener('click', (e) => {
-      if (e.target === modal && !this.isDownloading) {
-        modal.remove();
+    // 点击弹窗外部关闭
+    modal.addEventListener('click', async (e) => {
+      if (e.target === modal) {
+        if (this.isDownloading) {
+          const confirmClose = await this.showConfirmDialog(
+            '下载正在进行中，确定要关闭吗？\n关闭后下载将继续在后台进行。',
+            '确认关闭'
+          );
+          if (confirmClose) {
+            modal.remove();
+          }
+        } else {
+          modal.remove();
+        }
       }
     });
 
@@ -447,14 +711,10 @@ class PostDownloader {
     const progressDiv = modal.querySelector('.download-progress');
     const progressFill = modal.querySelector('.progress-fill');
     const progressText = modal.querySelector('.progress-text');
-    const optionsDiv = modal.querySelector('.download-options');
-    const settingsDiv = modal.querySelector('.download-settings');
-    const noteDiv = modal.querySelector('.download-note');
+    const modalBody = modal.querySelector('.download-modal-body');
     
-    // 隐藏选项，显示进度
-    if (optionsDiv) optionsDiv.style.display = 'none';
-    if (settingsDiv) settingsDiv.style.display = 'none';
-    if (noteDiv) noteDiv.style.display = 'none';
+    // 隐藏整个模态框主体，显示进度
+    if (modalBody) modalBody.style.display = 'none';
     progressDiv.style.display = 'block';
 
     this.progressCallback = (progress, text) => {
@@ -1405,14 +1665,21 @@ class PostDownloader {
         }
         
         .filter-status {
-            padding: 8px 12px;
+            padding: 12px;
             background: rgba(106, 90, 205, 0.1);
-            border-radius: 6px;
-            font-size: 12px;
+            border-radius: 8px;
+            font-size: 13px;
             color: var(--primary-color);
-            text-align: center;
+            text-align: left;
             margin-bottom: 15px;
             font-weight: 500;
+            line-height: 1.4;
+            border: 1px solid rgba(106, 90, 205, 0.2);
+        }
+        
+        .filter-status strong {
+            color: var(--primary-color);
+            font-weight: 600;
         }
         
         .post {
@@ -1549,6 +1816,173 @@ class PostDownloader {
             text-decoration: underline;
         }
         
+        /* 回到顶部按钮 */
+        .back-to-top {
+            position: fixed;
+            bottom: 80px;
+            right: 30px;
+            width: 50px;
+            height: 50px;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+            z-index: 1000;
+            box-shadow: 0 4px 12px rgba(106, 90, 205, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 20px;
+        }
+        
+        .back-to-top.show {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .back-to-top:hover {
+            background: #5a4bc7;
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(106, 90, 205, 0.4);
+        }
+        
+        /* 时间轴 */
+        .timeline {
+            position: fixed;
+            right: 100px;
+            top: 40%;
+            transform: translateY(-50%);
+            width: 200px;
+            height: 60vh;
+            background: var(--card-background-color);
+            border-radius: 12px;
+            padding: 20px;
+            box-shadow: var(--shadow);
+            z-index: 999;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.3s ease;
+        }
+        
+        .timeline.show {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .timeline-header {
+            text-align: center;
+            margin-bottom: 15px;
+            font-weight: 600;
+            color: var(--primary-color);
+            font-size: 14px;
+        }
+        
+        .timeline-track {
+            position: relative;
+            height: calc(100% - 40px);
+            width: 6px;
+            background: #e0e0e0;
+            border-radius: 3px;
+            margin: 0 auto;
+        }
+        
+        .timeline-progress {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            background: linear-gradient(to bottom, var(--primary-color), #8a7bd6);
+            border-radius: 3px;
+            transition: height 0.3s ease;
+        }
+        
+        .timeline-thumb {
+            position: absolute;
+            width: 16px;
+            height: 16px;
+            background: var(--primary-color);
+            border: 3px solid white;
+            border-radius: 50%;
+            cursor: pointer;
+            transform: translate(-50%, -50%);
+            left: 50%;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.2);
+            transition: all 0.2s ease;
+        }
+        
+        .timeline-thumb:hover {
+            background: #5a4bc7;
+            transform: translate(-50%, -50%) scale(1.2);
+        }
+        
+        .timeline-labels {
+            position: absolute;
+            left: 20px;
+            top: 0;
+            height: 100%;
+            width: 80px;
+            pointer-events: none;
+        }
+        
+        .timeline-label {
+            position: absolute;
+            font-size: 11px;
+            color: var(--subtle-text-color);
+            white-space: nowrap;
+            font-weight: 500;
+        }
+        
+        .timeline-tooltip {
+            position: absolute;
+            right: 220px;
+            top: 50%;
+            transform: translateY(-50%);
+            background: rgba(0,0,0,0.8);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            white-space: nowrap;
+            opacity: 0;
+            visibility: hidden;
+            transition: all 0.2s ease;
+        }
+        
+        .timeline-tooltip.show {
+            opacity: 1;
+            visibility: visible;
+        }
+        
+        .timeline-toggle {
+            position: fixed;
+            right: 30px;
+            top: 40%;
+            transform: translateY(-50%);
+            width: 40px;
+            height: 40px;
+            background: var(--primary-color);
+            color: white;
+            border: none;
+            border-radius: 50%;
+            cursor: pointer;
+            z-index: 1001;
+            box-shadow: 0 4px 12px rgba(106, 90, 205, 0.3);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 16px;
+            transition: all 0.3s ease;
+        }
+        
+        .timeline-toggle:hover {
+            background: #5a4bc7;
+            transform: translateY(-50%) scale(1.1);
+        }
+        
         .gallery-item:hover .gallery-item-info {
             transform: translateY(0);
         }
@@ -1586,11 +2020,76 @@ class PostDownloader {
             display: flex;
         }
         
+        .lightbox-container {
+            position: relative;
+            max-width: 90vw;
+            max-height: 90vh;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
         .lightbox-content {
-            max-width: 90%;
-            max-height: 90%;
+            max-width: 70vw;
+            max-height: 80vh;
             object-fit: contain;
             border-radius: 8px;
+            transition: transform 0.3s ease;
+            cursor: grab;
+        }
+        
+        .lightbox-content.grabbing {
+            cursor: grabbing;
+        }
+        
+        .lightbox-sidebar {
+            position: fixed;
+            right: 0;
+            top: 0;
+            width: 350px;
+            height: 100vh;
+            background: rgba(0,0,0,0.95);
+            color: white;
+            padding: 20px;
+            overflow-y: auto;
+            border-left: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .lightbox-post-info {
+            margin-bottom: 20px;
+        }
+        
+        .lightbox-post-meta {
+            font-size: 14px;
+            color: #ccc;
+            margin-bottom: 15px;
+            padding-bottom: 15px;
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        
+        .lightbox-post-content {
+            font-size: 15px;
+            line-height: 1.6;
+            color: #fff;
+            word-wrap: break-word;
+        }
+        
+        .lightbox-post-topic {
+            display: inline-block;
+            background: rgba(106, 90, 205, 0.8);
+            color: white;
+            padding: 4px 8px;
+            border-radius: 12px;
+            font-size: 12px;
+            margin-bottom: 10px;
+        }
+        
+        .lightbox-post-stats {
+            display: flex;
+            gap: 15px;
+            margin-top: 15px;
+            font-size: 13px;
+            color: #ccc;
         }
         
         .lightbox-close {
@@ -1602,6 +2101,18 @@ class PostDownloader {
             font-weight: bold;
             cursor: pointer;
             z-index: 10001;
+            background: rgba(0,0,0,0.5);
+            border-radius: 50%;
+            width: 50px;
+            height: 50px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+        
+        .lightbox-close:hover {
+            background: rgba(0,0,0,0.8);
         }
         
         .lightbox-nav {
@@ -1612,10 +2123,20 @@ class PostDownloader {
             font-size: 30px;
             font-weight: bold;
             cursor: pointer;
-            padding: 10px;
+            padding: 15px;
             background: rgba(0,0,0,0.5);
             border-radius: 50%;
             user-select: none;
+            transition: all 0.2s ease;
+            width: 60px;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        
+        .lightbox-nav:hover {
+            background: rgba(0,0,0,0.8);
         }
         
         .lightbox-prev {
@@ -1623,16 +2144,55 @@ class PostDownloader {
         }
         
         .lightbox-next {
-            right: 30px;
+            right: 400px;
+        }
+        
+        .lightbox-zoom-controls {
+            position: absolute;
+            bottom: 30px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 10px;
+            background: rgba(0,0,0,0.7);
+            padding: 10px 15px;
+            border-radius: 25px;
+        }
+        
+        .lightbox-zoom-btn {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: white;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-size: 18px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.2s ease;
+        }
+        
+        .lightbox-zoom-btn:hover {
+            background: rgba(255,255,255,0.2);
+        }
+        
+        .lightbox-zoom-info {
+            color: white;
+            font-size: 14px;
+            margin: 0 10px;
+            display: flex;
+            align-items: center;
+            min-width: 50px;
+            justify-content: center;
         }
         
         .lightbox-info {
             position: absolute;
             bottom: 20px;
-            left: 50%;
-            transform: translateX(-50%);
+            left: 30px;
             color: white;
-            text-align: center;
             background: rgba(0,0,0,0.7);
             padding: 10px 20px;
             border-radius: 20px;
@@ -1783,6 +2343,79 @@ class PostDownloader {
                 font-size: 30px;
                 top: 15px;
                 right: 20px;
+            }
+            
+            .back-to-top {
+                bottom: 80px;
+                right: 20px;
+                width: 45px;
+                height: 45px;
+                font-size: 18px;
+            }
+            
+            .timeline-toggle {
+                right: 20px;
+                top: 35%;
+                width: 35px;
+                height: 35px;
+                font-size: 14px;
+            }
+            
+            .timeline {
+                right: 70px;
+                top: 35%;
+                width: 160px;
+                height: 50vh;
+                padding: 15px;
+            }
+            
+            .timeline-header {
+                font-size: 12px;
+            }
+            
+            .timeline-tooltip {
+                right: 180px;
+                font-size: 11px;
+            }
+            
+            .lightbox-sidebar {
+                position: fixed;
+                bottom: 0;
+                right: 0;
+                left: 0;
+                top: auto;
+                width: 100%;
+                height: 40vh;
+                border-left: none;
+                border-top: 1px solid rgba(255,255,255,0.1);
+                padding: 15px;
+                font-size: 14px;
+            }
+            
+            .lightbox-content {
+                max-width: 90vw;
+                max-height: 50vh;
+            }
+            
+            .lightbox-next {
+                right: 20px;
+            }
+            
+            .lightbox-zoom-controls {
+                bottom: 45vh;
+                transform: translateX(-50%) scale(0.9);
+            }
+            
+            .lightbox-zoom-btn {
+                width: 35px;
+                height: 35px;
+                font-size: 16px;
+            }
+            
+            .lightbox-info {
+                bottom: 42vh;
+                left: 20px;
+                font-size: 12px;
             }
         }
         
@@ -1942,7 +2575,7 @@ class PostDownloader {
                 <div class="search-group">
                     <h4 class="filter-title">搜索</h4>
                     <div class="search-box">
-                        <input type="text" id="search-input" class="search-input" placeholder="搜索帖子内容... (多个关键字用|分隔)">
+                        <input type="text" id="search-input" class="search-input" placeholder="搜索帖子内容... (多个关键字用|或｜分隔)">
                         <button class="search-clear" id="search-clear" title="清除搜索">×</button>
                     </div>
                 </div>
@@ -2110,8 +2743,38 @@ class PostDownloader {
         <span class="lightbox-close" onclick="closeLightbox()">&times;</span>
         <span class="lightbox-nav lightbox-prev" onclick="prevImage()">‹</span>
         <span class="lightbox-nav lightbox-next" onclick="nextImage()">›</span>
-        <img class="lightbox-content" id="lightbox-img">
+        <div class="lightbox-container">
+            <img class="lightbox-content" id="lightbox-img">
+        </div>
+        <div class="lightbox-sidebar" id="lightbox-sidebar">
+            <div class="lightbox-post-info" id="lightbox-post-info">
+                <!-- 帖子信息将在这里动态填充 -->
+            </div>
+        </div>
+        <div class="lightbox-zoom-controls">
+            <button class="lightbox-zoom-btn" onclick="zoomOut()" title="缩小">−</button>
+            <span class="lightbox-zoom-info" id="zoom-info">100%</span>
+            <button class="lightbox-zoom-btn" onclick="zoomIn()" title="放大">+</button>
+            <button class="lightbox-zoom-btn" onclick="resetZoom()" title="重置">⌂</button>
+        </div>
         <div class="lightbox-info" id="lightbox-info"></div>
+    </div>
+
+    <!-- 回到顶部按钮 -->
+    <button id="back-to-top" class="back-to-top" onclick="scrollToTop()">↑</button>
+
+    <!-- 时间轴切换按钮 -->
+    <button id="timeline-toggle" class="timeline-toggle" onclick="toggleTimeline()">📅</button>
+
+    <!-- 时间轴 -->
+    <div id="timeline" class="timeline">
+        <div class="timeline-header">时间导航</div>
+        <div class="timeline-track">
+            <div class="timeline-progress" id="timeline-progress"></div>
+            <div class="timeline-thumb" id="timeline-thumb"></div>
+            <div class="timeline-labels" id="timeline-labels"></div>
+        </div>
+        <div class="timeline-tooltip" id="timeline-tooltip"></div>
     </div>
 
     <script>
@@ -2119,6 +2782,146 @@ class PostDownloader {
         const allImages = ${JSON.stringify(allImages)};
         let currentImageIndex = 0;
         let currentTab = 'posts';
+        let timelineData = [];
+        let isTimelineVisible = false;
+        let currentZoom = 1;
+        let isDragging = false;
+        let startX, startY, translateX = 0, translateY = 0;
+
+        // 初始化时间轴数据
+        function initTimelineData() {
+            const posts = Array.from(document.querySelectorAll('.post'));
+            timelineData = posts.map((post, index) => {
+                const year = parseInt(post.dataset.year);
+                const yearMonth = post.dataset.yearMonth;
+                const element = post;
+                return { year, yearMonth, element, index };
+            }).sort((a, b) => b.year - a.year || b.yearMonth.localeCompare(a.yearMonth));
+            
+            setupTimeline();
+        }
+
+        // 设置时间轴
+        function setupTimeline() {
+            const timeline = document.getElementById('timeline');
+            const labels = document.getElementById('timeline-labels');
+            const thumb = document.getElementById('timeline-thumb');
+            const tooltip = document.getElementById('timeline-tooltip');
+            
+            if (!timelineData.length) return;
+            
+            // 创建年份标签
+            const years = [...new Set(timelineData.map(item => item.year))];
+            const minYear = Math.min(...years);
+            const maxYear = Math.max(...years);
+            const yearRange = maxYear - minYear + 1;
+            
+            labels.innerHTML = '';
+            years.forEach(year => {
+                const label = document.createElement('div');
+                label.className = 'timeline-label';
+                label.textContent = year + '年';
+                const position = ((maxYear - year) / (yearRange - 1)) * 100;
+                label.style.top = position + '%';
+                label.style.transform = 'translateY(-50%)';
+                labels.appendChild(label);
+            });
+            
+            // 时间轴拖动功能
+            let isDragging = false;
+            
+            function updateTimelinePosition(clientY) {
+                const rect = timeline.querySelector('.timeline-track').getBoundingClientRect();
+                const relativeY = clientY - rect.top;
+                const percentage = Math.max(0, Math.min(100, (relativeY / rect.height) * 100));
+                
+                // 根据百分比计算对应的年月
+                const targetYear = maxYear - (percentage / 100) * (maxYear - minYear);
+                const targetItem = timelineData.find(item => item.year <= targetYear) || timelineData[0];
+                
+                if (targetItem) {
+                    thumb.style.top = percentage + '%';
+                    tooltip.textContent = targetItem.yearMonth;
+                    tooltip.classList.add('show');
+                    
+                    // 滚动到对应帖子
+                    targetItem.element.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                }
+            }
+            
+            thumb.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                document.addEventListener('mousemove', onMouseMove);
+                document.addEventListener('mouseup', onMouseUp);
+                e.preventDefault();
+            });
+            
+            timeline.querySelector('.timeline-track').addEventListener('click', (e) => {
+                updateTimelinePosition(e.clientY);
+            });
+            
+            function onMouseMove(e) {
+                if (isDragging) {
+                    updateTimelinePosition(e.clientY);
+                }
+            }
+            
+            function onMouseUp() {
+                isDragging = false;
+                tooltip.classList.remove('show');
+                document.removeEventListener('mousemove', onMouseMove);
+                document.removeEventListener('mouseup', onMouseUp);
+            }
+        }
+
+        // 回到顶部功能
+        function scrollToTop() {
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        // 切换时间轴显示
+        function toggleTimeline() {
+            const timeline = document.getElementById('timeline');
+            isTimelineVisible = !isTimelineVisible;
+            timeline.classList.toggle('show', isTimelineVisible);
+        }
+
+        // 滚动监听
+        function handleScroll() {
+            const backToTop = document.getElementById('back-to-top');
+            const scrollTop = window.pageYOffset || document.documentElement.scrollTop;
+            
+            // 显示/隐藏回到顶部按钮
+            if (scrollTop > window.innerHeight) {
+                backToTop.classList.add('show');
+            } else {
+                backToTop.classList.remove('show');
+            }
+            
+            // 更新时间轴进度
+            if (timelineData.length > 0) {
+                const scrollHeight = document.documentElement.scrollHeight - window.innerHeight;
+                const scrollPercentage = scrollTop / scrollHeight;
+                const progress = document.getElementById('timeline-progress');
+                if (progress) {
+                    progress.style.height = (scrollPercentage * 100) + '%';
+                }
+            }
+        }
+
+        // 初始化
+        document.addEventListener('DOMContentLoaded', () => {
+            initTimelineData();
+            window.addEventListener('scroll', handleScroll);
+        });
+
+        // 如果页面已经加载完成，立即初始化
+        if (document.readyState === 'complete' || document.readyState === 'interactive') {
+            setTimeout(() => {
+                initTimelineData();
+                window.addEventListener('scroll', handleScroll);
+            }, 100);
+        }
 
         // Tab切换
         document.querySelectorAll('.tab-button').forEach(button => {
@@ -2142,13 +2945,114 @@ class PostDownloader {
             const lightbox = document.getElementById('lightbox');
             const img = document.getElementById('lightbox-img');
             const info = document.getElementById('lightbox-info');
+            const sidebar = document.getElementById('lightbox-sidebar');
+            const postInfo = document.getElementById('lightbox-post-info');
+            
+            // 重置缩放
+            resetZoom();
             
             img.src = src;
-            info.textContent = \`帖子 \${postIndex + 1} - 图片 \${picIndex + 1}\`;
-            lightbox.classList.add('show');
+            info.textContent = \`图片 \${picIndex + 1}\`;
             
-            // 设置当前图片索引
+            // 直接使用原始帖子数据
+            const postsData = ${JSON.stringify(posts)};
+            const post = postsData[postIndex];
+            
+            if (post) {
+                const postType = post.type === 'REPOST' ? '转发' : '原创';
+                
+                const formatDate = (dateString) => {
+                    const date = new Date(dateString);
+                    return date.toLocaleString('zh-CN', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                };
+                
+                const formatTextWithLinks = (text) => {
+                    if (!text) return '';
+                    const urlRegex = /(https?:\\/\\/[^\\s]+)/g;
+                    return text.replace(urlRegex, (url) => {
+                        const cleanUrl = url.replace(/[.,;!?)]$/, '');
+                        const punctuation = url.slice(cleanUrl.length);
+                        let displayText;
+                        try {
+                            const urlObj = new URL(cleanUrl);
+                            displayText = urlObj.hostname;
+                            const domainMap = {
+                                'web.okjike.com': '即刻', 'weibo.com': '微博', 'm.weibo.cn': '微博',
+                                'github.com': 'GitHub', 'twitter.com': 'Twitter', 'x.com': 'X',
+                                'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'bilibili.com': 'B站', 'zhihu.com': '知乎'
+                            };
+                            for (const [domain, name] of Object.entries(domainMap)) {
+                                if (urlObj.hostname.includes(domain)) { displayText = name; break; }
+                            }
+                        } catch (e) { displayText = '链接'; }
+                        return \`<a href="\${cleanUrl}" target="_blank">\${displayText}</a>\${punctuation}\`;
+                    });
+                };
+                
+                let postContentHTML = \`<div class="lightbox-post-meta">
+                    <div><strong>\${postIndex + 1}. \${formatDate(post.createdAt)}</strong></div>
+                    <div>类型: \${postType}</div>
+                    \${post.topic ? \`<div class="lightbox-post-topic">\${post.topic.content}</div>\` : ''}
+                </div>\`;
+                
+                if (post.content) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-bottom: 15px;">\${formatTextWithLinks(post.content).replace(/\\n/g, '<br>')}</div>
+                    </div>\`;
+                }
+                
+                if (post.repostTarget && post.repostTarget.content) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px; border-left: 3px solid #6a5acd;">
+                            <strong style="color: #9d8df1;">原帖内容:</strong><br><br>
+                            \${formatTextWithLinks(post.repostTarget.content).replace(/\\n/g, '<br>')}
+                        </div>
+                    </div>\`;
+                }
+                
+                if (post.linkInfo) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 6px;">
+                            <strong>🔗 分享链接:</strong> <a href="\${post.linkInfo.linkUrl}" target="_blank" style="color: #9d8df1;">\${post.linkInfo.title || '外部链接'}</a>
+                        </div>
+                    </div>\`;
+                }
+                
+                if (post.urlsInText && post.urlsInText.length > 0) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px;">
+                            <strong>🌐 相关链接:</strong><br>
+                            \${post.urlsInText.map((urlInfo, urlIndex) => 
+                                \`<div style="margin-top: 5px;">• <a href="\${urlInfo.url}" target="_blank" style="color: #9d8df1;">\${urlInfo.title || \`链接\${urlIndex + 1}\`}</a></div>\`
+                            ).join('')}
+                        </div>
+                    </div>\`;
+                }
+                
+                postContentHTML += \`<div class="lightbox-post-stats">
+                    <div style="display: flex; gap: 20px; margin-top: 20px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+                        <span>👍 \${post.likeCount || 0}</span>
+                        <span>💬 \${post.commentCount || 0}</span>
+                        <span>🔄 \${post.repostCount || 0}</span>
+                        <span>📤 \${post.shareCount || 0}</span>
+                    </div>
+                    <div style="margin-top: 10px;">
+                        <a href="https://web.okjike.com/originalPost/\${post.id}" target="_blank" style="color: #9d8df1; font-size: 13px;">查看原帖 →</a>
+                    </div>
+                </div>\`;
+                
+                postInfo.innerHTML = postContentHTML;
+            }
+            
+            lightbox.classList.add('show');
             currentImageIndex = allImages.findIndex(imgData => imgData.src === src);
+            setupImageDrag();
         }
 
         function showGalleryLightbox(index) {
@@ -2156,19 +3060,131 @@ class PostDownloader {
             const lightbox = document.getElementById('lightbox');
             const lightboxImg = document.getElementById('lightbox-img');
             const info = document.getElementById('lightbox-info');
+            const postInfo = document.getElementById('lightbox-post-info');
+            
+            // 重置缩放
+            resetZoom();
             
             lightboxImg.src = img.src;
-            info.innerHTML = \`
-                <div>\${img.postDate}</div>
-                <div>\${img.postContent}</div>
-                <div>第 \${index + 1} / \${allImages.length} 张图片</div>
-            \`;
+            info.innerHTML = \`第 \${index + 1} / \${allImages.length} 张图片\`;
+            
+            // 尝试找到对应的帖子数据
+            const postsData = ${JSON.stringify(posts)};
+            const post = postsData[img.postIndex];
+            
+            if (post) {
+                // 使用完整的帖子数据显示
+                const postType = post.type === 'REPOST' ? '转发' : '原创';
+                const formatDate = (dateString) => {
+                    const date = new Date(dateString);
+                    return date.toLocaleString('zh-CN', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                };
+                
+                const formatTextWithLinks = (text) => {
+                    if (!text) return '';
+                    const urlRegex = /(https?:\\/\\/[^\\s]+)/g;
+                    return text.replace(urlRegex, (url) => {
+                        const cleanUrl = url.replace(/[.,;!?)]$/, '');
+                        const punctuation = url.slice(cleanUrl.length);
+                        let displayText;
+                        try {
+                            const urlObj = new URL(cleanUrl);
+                            displayText = urlObj.hostname;
+                            const domainMap = {
+                                'web.okjike.com': '即刻', 'weibo.com': '微博', 'm.weibo.cn': '微博',
+                                'github.com': 'GitHub', 'twitter.com': 'Twitter', 'x.com': 'X',
+                                'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'bilibili.com': 'B站', 'zhihu.com': '知乎'
+                            };
+                            for (const [domain, name] of Object.entries(domainMap)) {
+                                if (urlObj.hostname.includes(domain)) { displayText = name; break; }
+                            }
+                        } catch (e) { displayText = '链接'; }
+                        return \`<a href="\${cleanUrl}" target="_blank">\${displayText}</a>\${punctuation}\`;
+                    });
+                };
+                
+                let postContentHTML = \`<div class="lightbox-post-meta">
+                    <div><strong>\${img.postIndex + 1}. \${formatDate(post.createdAt)}</strong></div>
+                    <div>类型: \${postType}</div>
+                    \${post.topic ? \`<div class="lightbox-post-topic">\${post.topic.content}</div>\` : ''}
+                </div>\`;
+                
+                if (post.content) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-bottom: 15px;">\${formatTextWithLinks(post.content).replace(/\\n/g, '<br>')}</div>
+                    </div>\`;
+                }
+                
+                if (post.repostTarget && post.repostTarget.content) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px; border-left: 3px solid #6a5acd;">
+                            <strong style="color: #9d8df1;">原帖内容:</strong><br><br>
+                            \${formatTextWithLinks(post.repostTarget.content).replace(/\\n/g, '<br>')}
+                        </div>
+                    </div>\`;
+                }
+                
+                if (post.linkInfo) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 6px;">
+                            <strong>🔗 分享链接:</strong> <a href="\${post.linkInfo.linkUrl}" target="_blank" style="color: #9d8df1;">\${post.linkInfo.title || '外部链接'}</a>
+                        </div>
+                    </div>\`;
+                }
+                
+                if (post.urlsInText && post.urlsInText.length > 0) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px;">
+                            <strong>🌐 相关链接:</strong><br>
+                            \${post.urlsInText.map((urlInfo, urlIndex) => 
+                                \`<div style="margin-top: 5px;">• <a href="\${urlInfo.url}" target="_blank" style="color: #9d8df1;">\${urlInfo.title || \`链接\${urlIndex + 1}\`}</a></div>\`
+                            ).join('')}
+                        </div>
+                    </div>\`;
+                }
+                
+                postContentHTML += \`<div class="lightbox-post-stats">
+                    <div style="display: flex; gap: 20px; margin-top: 20px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+                        <span>👍 \${post.likeCount || 0}</span>
+                        <span>💬 \${post.commentCount || 0}</span>
+                        <span>🔄 \${post.repostCount || 0}</span>
+                        <span>📤 \${post.shareCount || 0}</span>
+                    </div>
+                    <div style="margin-top: 10px;">
+                        <a href="https://web.okjike.com/originalPost/\${post.id}" target="_blank" style="color: #9d8df1; font-size: 13px;">查看原帖 →</a>
+                    </div>
+                </div>\`;
+                
+                postInfo.innerHTML = postContentHTML;
+            } else {
+                // 后备显示方式（如果找不到帖子数据）
+                postInfo.innerHTML = \`
+                    <div class="lightbox-post-meta">
+                        <div><strong>\${img.postDate}</strong></div>
+                        <div>来自图片相册</div>
+                    </div>
+                    <div class="lightbox-post-content">
+                        \${img.postContent || '无文字内容'}
+                    </div>
+                \`;
+            }
+            
             lightbox.classList.add('show');
             currentImageIndex = index;
+            
+            // 绑定图片拖拽事件
+            setupImageDrag();
         }
 
         function closeLightbox() {
             document.getElementById('lightbox').classList.remove('show');
+            resetZoom();
         }
 
         function prevImage() {
@@ -2187,13 +3203,202 @@ class PostDownloader {
             const img = allImages[currentImageIndex];
             const lightboxImg = document.getElementById('lightbox-img');
             const info = document.getElementById('lightbox-info');
+            const postInfo = document.getElementById('lightbox-post-info');
+            
+            // 重置缩放和位置
+            resetZoom();
             
             lightboxImg.src = img.src;
-            info.innerHTML = \`
-                <div>\${img.postDate}</div>
-                <div>\${img.postContent}</div>
-                <div>第 \${currentImageIndex + 1} / \${allImages.length} 张图片</div>
-            \`;
+            info.innerHTML = \`第 \${currentImageIndex + 1} / \${allImages.length} 张图片\`;
+            
+            // 尝试找到对应的帖子数据
+            const postsData = ${JSON.stringify(posts)};
+            const post = postsData[img.postIndex];
+            
+            if (post) {
+                // 使用完整的帖子数据显示
+                const postType = post.type === 'REPOST' ? '转发' : '原创';
+                const formatDate = (dateString) => {
+                    const date = new Date(dateString);
+                    return date.toLocaleString('zh-CN', {
+                        year: 'numeric',
+                        month: '2-digit',
+                        day: '2-digit',
+                        hour: '2-digit',
+                        minute: '2-digit'
+                    });
+                };
+                
+                const formatTextWithLinks = (text) => {
+                    if (!text) return '';
+                    const urlRegex = /(https?:\\/\\/[^\\s]+)/g;
+                    return text.replace(urlRegex, (url) => {
+                        const cleanUrl = url.replace(/[.,;!?)]$/, '');
+                        const punctuation = url.slice(cleanUrl.length);
+                        let displayText;
+                        try {
+                            const urlObj = new URL(cleanUrl);
+                            displayText = urlObj.hostname;
+                            const domainMap = {
+                                'web.okjike.com': '即刻', 'weibo.com': '微博', 'm.weibo.cn': '微博',
+                                'github.com': 'GitHub', 'twitter.com': 'Twitter', 'x.com': 'X',
+                                'youtube.com': 'YouTube', 'youtu.be': 'YouTube', 'bilibili.com': 'B站', 'zhihu.com': '知乎'
+                            };
+                            for (const [domain, name] of Object.entries(domainMap)) {
+                                if (urlObj.hostname.includes(domain)) { displayText = name; break; }
+                            }
+                        } catch (e) { displayText = '链接'; }
+                        return \`<a href="\${cleanUrl}" target="_blank">\${displayText}</a>\${punctuation}\`;
+                    });
+                };
+                
+                let postContentHTML = \`<div class="lightbox-post-meta">
+                    <div><strong>\${img.postIndex + 1}. \${formatDate(post.createdAt)}</strong></div>
+                    <div>类型: \${postType}</div>
+                    \${post.topic ? \`<div class="lightbox-post-topic">\${post.topic.content}</div>\` : ''}
+                </div>\`;
+                
+                if (post.content) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-bottom: 15px;">\${formatTextWithLinks(post.content).replace(/\\n/g, '<br>')}</div>
+                    </div>\`;
+                }
+                
+                if (post.repostTarget && post.repostTarget.content) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px; padding: 15px; background: rgba(255,255,255,0.1); border-radius: 8px; border-left: 3px solid #6a5acd;">
+                            <strong style="color: #9d8df1;">原帖内容:</strong><br><br>
+                            \${formatTextWithLinks(post.repostTarget.content).replace(/\\n/g, '<br>')}
+                        </div>
+                    </div>\`;
+                }
+                
+                if (post.linkInfo) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px; padding: 10px; background: rgba(255,255,255,0.05); border-radius: 6px;">
+                            <strong>🔗 分享链接:</strong> <a href="\${post.linkInfo.linkUrl}" target="_blank" style="color: #9d8df1;">\${post.linkInfo.title || '外部链接'}</a>
+                        </div>
+                    </div>\`;
+                }
+                
+                if (post.urlsInText && post.urlsInText.length > 0) {
+                    postContentHTML += \`<div class="lightbox-post-content">
+                        <div style="margin-top: 15px;">
+                            <strong>🌐 相关链接:</strong><br>
+                            \${post.urlsInText.map((urlInfo, urlIndex) => 
+                                \`<div style="margin-top: 5px;">• <a href="\${urlInfo.url}" target="_blank" style="color: #9d8df1;">\${urlInfo.title || \`链接\${urlIndex + 1}\`}</a></div>\`
+                            ).join('')}
+                        </div>
+                    </div>\`;
+                }
+                
+                postContentHTML += \`<div class="lightbox-post-stats">
+                    <div style="display: flex; gap: 20px; margin-top: 20px; padding-top: 15px; border-top: 1px solid rgba(255,255,255,0.1);">
+                        <span>👍 \${post.likeCount || 0}</span>
+                        <span>💬 \${post.commentCount || 0}</span>
+                        <span>🔄 \${post.repostCount || 0}</span>
+                        <span>📤 \${post.shareCount || 0}</span>
+                    </div>
+                    <div style="margin-top: 10px;">
+                        <a href="https://web.okjike.com/originalPost/\${post.id}" target="_blank" style="color: #9d8df1; font-size: 13px;">查看原帖 →</a>
+                    </div>
+                </div>\`;
+                
+                postInfo.innerHTML = postContentHTML;
+            } else {
+                // 后备显示方式（如果找不到帖子数据）
+                postInfo.innerHTML = \`
+                    <div class="lightbox-post-meta">
+                        <div><strong>\${img.postDate}</strong></div>
+                        <div>来自图片相册</div>
+                    </div>
+                    <div class="lightbox-post-content">
+                        \${img.postContent || '无文字内容'}
+                    </div>
+                \`;
+            }
+            
+            // 重新绑定拖拽事件
+            setupImageDrag();
+        }
+
+        // 图片缩放功能
+        function zoomIn() {
+            currentZoom = Math.min(currentZoom * 1.2, 5);
+            updateImageTransform();
+        }
+
+        function zoomOut() {
+            currentZoom = Math.max(currentZoom / 1.2, 0.2);
+            updateImageTransform();
+        }
+
+        function resetZoom() {
+            currentZoom = 1;
+            translateX = 0;
+            translateY = 0;
+            updateImageTransform();
+        }
+
+        function updateImageTransform() {
+            const img = document.getElementById('lightbox-img');
+            const zoomInfo = document.getElementById('zoom-info');
+            
+            img.style.transform = \`scale(\${currentZoom}) translate(\${translateX}px, \${translateY}px)\`;
+            zoomInfo.textContent = Math.round(currentZoom * 100) + '%';
+        }
+
+        // 图片拖拽功能
+        function setupImageDrag() {
+            const img = document.getElementById('lightbox-img');
+            
+            img.onmousedown = startDrag;
+            img.ontouchstart = startDrag;
+        }
+
+        function startDrag(e) {
+            if (currentZoom <= 1) return; // 只有放大时才能拖拽
+            
+            isDragging = true;
+            const img = document.getElementById('lightbox-img');
+            img.classList.add('grabbing');
+            
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            
+            startX = clientX - translateX;
+            startY = clientY - translateY;
+            
+            document.addEventListener('mousemove', drag);
+            document.addEventListener('mouseup', endDrag);
+            document.addEventListener('touchmove', drag);
+            document.addEventListener('touchend', endDrag);
+            
+            e.preventDefault();
+        }
+
+        function drag(e) {
+            if (!isDragging) return;
+            
+            const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+            const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+            
+            translateX = clientX - startX;
+            translateY = clientY - startY;
+            
+            updateImageTransform();
+            e.preventDefault();
+        }
+
+        function endDrag() {
+            isDragging = false;
+            const img = document.getElementById('lightbox-img');
+            img.classList.remove('grabbing');
+            
+            document.removeEventListener('mousemove', drag);
+            document.removeEventListener('mouseup', endDrag);
+            document.removeEventListener('touchmove', drag);
+            document.removeEventListener('touchend', endDrag);
         }
 
         // 帖子筛选功能
@@ -2205,11 +3410,11 @@ class PostDownloader {
         const searchInput = document.getElementById('search-input');
         const searchClear = document.getElementById('search-clear');
 
-        function updateFilterStatus() {
+        function updateFilterStatus(visibleCount = null, totalCount = null) {
             const activeFilters = [];
             
             if (filters.search) {
-                const searchTerms = filters.search.split('|').map(term => term.trim()).filter(term => term.length > 0);
+                const searchTerms = filters.search.toLowerCase().split(/[|｜]/).map(term => term.trim()).filter(term => term.length > 0);
                 if (searchTerms.length > 1) {
                     activeFilters.push(\`搜索: \${searchTerms.length}个关键字\`);
                 } else {
@@ -2230,27 +3435,37 @@ class PostDownloader {
                 activeFilters.push(filters.topic);
             }
             
+            // 计算统计信息
+            const currentVisibleCount = visibleCount !== null ? visibleCount : allPosts.length;
+            const currentTotalCount = totalCount !== null ? totalCount : allPosts.length;
+            
+            let statusText = '';
             if (activeFilters.length === 0) {
-                filterStatusEl.textContent = '显示所有帖子';
-                filterStatusEl.style.display = 'none';
+                statusText = \`显示所有帖子 (<strong>\${currentTotalCount}</strong>条)\`;
+                filterStatusEl.style.display = 'block';
             } else {
-                filterStatusEl.textContent = '筛选条件: ' + activeFilters.join(' | ');
+                const filterText = activeFilters.join(' | ');
+                statusText = \`筛选条件: \${filterText}\\n显示 <strong>\${currentVisibleCount}</strong> / <strong>\${currentTotalCount}</strong> 条帖子\`;
                 filterStatusEl.style.display = 'block';
             }
+            
+            filterStatusEl.innerHTML = statusText.replace(/\\n/g, '<br>');
         }
 
         function applyFilters() {
             let visibleCount = 0;
+            const totalCount = allPosts.length;
+            
             allPosts.forEach(post => {
                 const typeMatch = filters.type === 'all' || post.dataset.postType === filters.type;
                 const yearMatch = filters.year === 'all' || post.dataset.year === filters.year;
                 const monthMatch = filters.month === 'all' || post.dataset.yearMonth === filters.month;
                 const topicMatch = filters.topic === 'all' || post.dataset.topic === filters.topic;
-                
-                // 搜索匹配 - 支持多个关键字用|分隔
+
+                // 搜索匹配 - 支持多个关键字用|或｜分隔
                 let searchMatch = true;
                 if (filters.search) {
-                    const searchTerms = filters.search.toLowerCase().split('|').map(term => term.trim()).filter(term => term.length > 0);
+                    const searchTerms = filters.search.toLowerCase().split(/[|｜]/).map(term => term.trim()).filter(term => term.length > 0);
                     const postContent = post.textContent.toLowerCase();
                     
                     // 只要有一个关键字匹配就算匹配成功
@@ -2265,7 +3480,7 @@ class PostDownloader {
                 }
             });
             noResultsEl.classList.toggle('hidden', visibleCount > 0);
-            updateFilterStatus();
+            updateFilterStatus(visibleCount, totalCount);
         }
 
         function clearAllFilters() {
@@ -2375,7 +3590,7 @@ class PostDownloader {
         setupFilter('topic-filter');
         
         // 初始化筛选状态
-        updateFilterStatus();
+        updateFilterStatus(allPosts.length, allPosts.length);
 
         // 键盘控制
         document.addEventListener('keydown', (e) => {
@@ -2392,8 +3607,36 @@ class PostDownloader {
                 case 'ArrowRight':
                     nextImage();
                     break;
+                case '+':
+                case '=':
+                    zoomIn();
+                    e.preventDefault();
+                    break;
+                case '-':
+                    zoomOut();
+                    e.preventDefault();
+                    break;
+                case '0':
+                    resetZoom();
+                    e.preventDefault();
+                    break;
             }
         });
+
+        // 鼠标滚轮缩放
+        document.addEventListener('wheel', (e) => {
+            const lightbox = document.getElementById('lightbox');
+            if (!lightbox.classList.contains('show')) return;
+            
+            if (e.ctrlKey || e.metaKey) {
+                e.preventDefault();
+                if (e.deltaY < 0) {
+                    zoomIn();
+                } else {
+                    zoomOut();
+                }
+            }
+        }, { passive: false });
     </script>
 </body>
 </html>`;
