@@ -987,7 +987,6 @@ class PostDownloader {
     
     // 基本信息
     markdown += `> **下载时间**: ${now.toLocaleString('zh-CN')}\n`;
-    markdown += `> **数据来源**: ${this.downloadSettings.useGraphQL ? 'GraphQL API' : 'REST API'}\n`;
     markdown += `> **用户主页**: [查看原页面](https://web.okjike.com/u/${username})\n\n`;
 
     // 统计信息表格
@@ -1185,7 +1184,8 @@ class PostDownloader {
                     postIndex: postIndex,
                     picIndex: picIndex,
                     postDate: this.formatDate(post.createdAt),
-                    postContent: post.content ? post.content.substring(0, 100) + '...' : ''
+                    // 限制帖子内容长度为30字符
+                    postContent: post.content ? (post.content.length > 30 ? post.content.substring(0, 30) + '...' : post.content) : ''
                 });
             });
         }
@@ -1293,11 +1293,16 @@ class PostDownloader {
         }
         
         .sidebar {
-            width: 260px;
+            min-width: 280px;
+            max-width: 400px;
+            width: fit-content;
+            flex-shrink: 0;
             background: var(--card-background-color);
             border-radius: 12px;
             padding: 20px;
             height: fit-content;
+            max-height: 85vh;
+            overflow-y: auto;
             position: sticky;
             top: 20px;
             box-shadow: var(--shadow);
@@ -1307,37 +1312,73 @@ class PostDownloader {
             flex-grow: 1;
         }
         
+        .post-type-tabs {
+            display: flex;
+            gap: 2px;
+            background: var(--background-color);
+            border-radius: 8px;
+            padding: 4px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+        
+        .post-type-tab {
+            padding: 12px 20px;
+            border: none;
+            background: none;
+            cursor: pointer;
+            border-radius: 6px;
+            font-size: 14px;
+            font-weight: 500;
+            color: var(--subtle-text-color);
+            transition: all 0.2s ease;
+            flex: 1;
+            text-align: center;
+        }
+        
+        .post-type-tab.active {
+            background: var(--card-background-color);
+            color: var(--primary-color);
+            box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+        }
+        
+        .post-type-tab:hover:not(.active) {
+            background: rgba(255,255,255,0.5);
+            color: var(--text-color);
+        }
+        
         .filter-group {
-            margin-bottom: 25px;
+            margin-bottom: 20px;
         }
         
         .filter-title {
-            font-size: 1.1em;
+            font-size: 1em;
             font-weight: 600;
             color: var(--text-color);
-            margin: 0 0 15px 0;
+            margin: 0 0 12px 0;
             border-bottom: 1px solid var(--border-color);
-            padding-bottom: 10px;
+            padding-bottom: 8px;
         }
         
         .filter-list {
             list-style: none;
             padding: 0;
             margin: 0;
-            max-height: 200px;
+            max-height: 150px;
             overflow-y: auto;
         }
         
         .filter-item {
-            padding: 8px 12px;
+            padding: 6px 10px;
             cursor: pointer;
             border-radius: 6px;
-            font-size: 0.95em;
+            font-size: 0.9em;
             color: var(--subtle-text-color);
             transition: all 0.2s ease;
             white-space: nowrap;
             overflow: hidden;
             text-overflow: ellipsis;
+            margin-bottom: 2px;
         }
         
         .filter-item:hover {
@@ -1490,6 +1531,41 @@ class PostDownloader {
             color: var(--subtle-text-color);
         }
         
+        .stat-item {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+        }
+        
+        .stat-icon {
+            width: 16px;
+            height: 16px;
+            display: inline-block;
+            flex-shrink: 0;
+        }
+        
+        .stat-icon svg {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        
+        .stat-icon.like svg path {
+            fill: #ff6b6b;
+        }
+        
+        .stat-icon.comment svg path {
+            stroke: #666;
+        }
+        
+        .stat-icon.repost svg path {
+            stroke: #4ecdc4;
+        }
+        
+        .stat-icon.share svg path {
+            fill: #666;
+        }
+        
         .original-post-link {
             color: var(--primary-color);
             text-decoration: none;
@@ -1537,10 +1613,21 @@ class PostDownloader {
             bottom: 0;
             left: 0;
             right: 0;
-            background: linear-gradient(transparent, rgba(0,0,0,0.7));
+            background: linear-gradient(transparent, rgba(0,0,0,0.8));
             color: white;
-            padding: 20px 10px 10px;
-            font-size: 0.85em;
+            padding: 15px 8px 8px;
+            font-size: 0.8em;
+            line-height: 1.3;
+        }
+        
+        .gallery-item-date {
+            font-weight: 500;
+            margin-bottom: 2px;
+        }
+        
+        .gallery-item-content {
+            opacity: 0.9;
+            font-size: 0.75em;
         }
         
         .gallery-stats {
@@ -1641,6 +1728,29 @@ class PostDownloader {
             display: none !important;
         }
         
+        /* 滚动条美化 */
+        .sidebar::-webkit-scrollbar,
+        .filter-list::-webkit-scrollbar {
+            width: 6px;
+        }
+        
+        .sidebar::-webkit-scrollbar-track,
+        .filter-list::-webkit-scrollbar-track {
+            background: #f1f1f1;
+            border-radius: 3px;
+        }
+        
+        .sidebar::-webkit-scrollbar-thumb,
+        .filter-list::-webkit-scrollbar-thumb {
+            background: #c1c1c1;
+            border-radius: 3px;
+        }
+        
+        .sidebar::-webkit-scrollbar-thumb:hover,
+        .filter-list::-webkit-scrollbar-thumb:hover {
+            background: #a8a8a8;
+        }
+        
         @media (max-width: 768px) {
             .container {
                 flex-direction: column;
@@ -1650,6 +1760,7 @@ class PostDownloader {
             .sidebar {
                 width: 100%;
                 position: static;
+                max-height: none;
             }
             
             .post-images {
@@ -1665,7 +1776,7 @@ class PostDownloader {
 <body>
     <header class="header">
         <h1>${userInfo.name || username} 的即刻帖子存档</h1>
-        <p>下载时间: ${now.toLocaleString('zh-CN')} | 数据来源: ${this.downloadSettings.useGraphQL ? 'GraphQL API' : 'REST API'}</p>
+        <p>下载时间: ${now.toLocaleString('zh-CN')}</p>
         <p><a href="https://web.okjike.com/u/${username}" target="_blank" style="color: white;">查看原页面</a></p>
     </header>
 
@@ -1679,14 +1790,6 @@ class PostDownloader {
         <div class="container">
             <aside class="sidebar">
                 <h3>📊 筛选与导航</h3>
-                <div class="filter-group">
-                    <h4 class="filter-title">帖子类型</h4>
-                    <ul class="filter-list" id="type-filter">
-                        <li class="filter-item active" data-filter="all">所有类型</li>
-                        <li class="filter-item" data-filter="ORIGINAL_POST">📝 原创</li>
-                        <li class="filter-item" data-filter="REPOST">🔄 转发</li>
-                    </ul>
-                </div>
                 <div class="filter-group">
                     <h4 class="filter-title">年份</h4>
                     <ul class="filter-list" id="year-filter">
@@ -1711,6 +1814,11 @@ class PostDownloader {
             </aside>
             
             <main class="main-content">
+                <div class="post-type-tabs">
+                    <button class="post-type-tab active" data-type="all">所有帖子</button>
+                    <button class="post-type-tab" data-type="ORIGINAL_POST">原创</button>
+                    <button class="post-type-tab" data-type="REPOST">转发</button>
+                </div>
                 <div id="posts-container">
                 ${posts.map((post, index) => {
                     const date = new Date(post.createdAt);
@@ -1737,9 +1845,9 @@ class PostDownloader {
                             <h3>${index + 1}. ${this.formatDate(post.createdAt)}</h3>
                             <div class="post-badges">
                                 <span class="type-badge">
-                                    ${post.type === 'REPOST' ? '🔄 转发' : '📝 原创'}
+                                    ${post.type === 'REPOST' ? '转发' : '原创'}
                                 </span>
-                                ${post.topic ? `<span class="topic-tag">🎯 ${post.topic.content}</span>` : ''}
+                                ${post.topic ? `<span class="topic-tag">${post.topic.content}</span>` : ''}
                             </div>
                         </div>
                         <div class="post-content">
@@ -1762,10 +1870,40 @@ class PostDownloader {
                             ` : ''}
                         </div>
                         <div class="post-stats">
-                            <span>👍 ${post.likeCount || 0}</span>
-                            <span>💬 ${post.commentCount || 0}</span>
-                            <span>🔄 ${post.repostCount || 0}</span>
-                            <span>📤 ${post.shareCount || 0}</span>
+                            <span class="stat-item">
+                                <i class="stat-icon like">
+                                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z" fill="currentColor"/>
+                                    </svg>
+                                </i>
+                                ${post.likeCount || 0}
+                            </span>
+                            <span class="stat-item">
+                                <i class="stat-icon comment">
+                                    <svg viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                        <path d="M20.864 11.778a8.655 8.655 0 0 1-.93 3.925 8.777 8.777 0 0 1-7.849 4.853 8.654 8.654 0 0 1-3.924-.93L3.15 21l1.087-5.297a8.654 8.654 0 0 1-.93-3.925A8.778 8.778 0 0 1 8.161 3.93 8.654 8.654 0 0 1 12.086 3h.516a8.757 8.757 0 0 1 8.262 8.262v.516Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </i>
+                                ${post.commentCount || 0}
+                            </span>
+                            <span class="stat-item">
+                                <i class="stat-icon repost">
+                                    <svg fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                        <path d="m17.4 3 2.7 2.7-2.7 2.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <path d="M3.9 11.1V9.3a3.6 3.6 0 0 1 3.6-3.6h12.6M6.6 21l-2.7-2.7 2.7-2.7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                        <path d="M20.1 12.9v1.8a3.6 3.6 0 0 1-3.6 3.6H3.9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+                                    </svg>
+                                </i>
+                                ${post.repostCount || 0}
+                            </span>
+                            <span class="stat-item">
+                                <i class="stat-icon share">
+                                    <svg fill="none" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">
+                                        <path fill-rule="evenodd" clip-rule="evenodd" d="M4 14a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm8 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm8 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z" fill="currentColor"/>
+                                    </svg>
+                                </i>
+                                ${post.shareCount || 0}
+                            </span>
                             <a href="https://web.okjike.com/originalPost/${post.id}" target="_blank" class="original-post-link">查看原帖</a>
                         </div>
                     </div>
@@ -1790,8 +1928,8 @@ class PostDownloader {
                     <div class="gallery-item" onclick="showGalleryLightbox(${index})">
                         <img src="${img.src}" alt="图片${index + 1}" loading="lazy">
                         <div class="gallery-item-info">
-                            <div>${img.postDate}</div>
-                            <div>${img.postContent}</div>
+                            <div class="gallery-item-date">${img.postDate}</div>
+                            <div class="gallery-item-content">${img.postContent}</div>
                         </div>
                     </div>
                 `).join('')}
@@ -1944,7 +2082,21 @@ class PostDownloader {
             });
         }
         
-        setupFilter('type-filter');
+        // 帖子类型标签页切换
+        document.querySelectorAll('.post-type-tab').forEach(tab => {
+            tab.addEventListener('click', () => {
+                const postType = tab.dataset.type;
+                
+                // 更新标签页状态
+                document.querySelectorAll('.post-type-tab').forEach(t => t.classList.remove('active'));
+                tab.classList.add('active');
+                
+                // 更新筛选条件
+                filters.type = postType;
+                applyFilters();
+            });
+        });
+        
         setupFilter('year-filter');
         setupFilter('month-filter');
         setupFilter('topic-filter');
