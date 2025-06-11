@@ -225,7 +225,6 @@ class PostDownloader {
     this.progressCallback = null;
     this.downloadSettings = {
       downloadImages: true, // 默认下载图片，可以通过设置修改
-      useGraphQL: true, // 是否使用GraphQL API
       generateHTML: true // 是否生成HTML版本
     };
     
@@ -284,27 +283,24 @@ class PostDownloader {
       const timeout = setTimeout(() => {
         console.warn('⏰ Chrome存储访问超时，使用默认设置');
         this.downloadSettings.downloadImages = true;
-        this.downloadSettings.useGraphQL = true;
         this.downloadSettings.generateHTML = true;
         resolve();
       }, 2000);
       
       try {
-        chrome.storage.sync.get(['downloadImages', 'useGraphQL', 'generateHTML'], (result) => {
+        chrome.storage.sync.get(['downloadImages', 'generateHTML'], (result) => {
           clearTimeout(timeout);
           
           if (chrome.runtime.lastError) {
             console.error('❌ Chrome存储访问错误:', chrome.runtime.lastError);
             // 使用默认设置
             this.downloadSettings.downloadImages = true;
-            this.downloadSettings.useGraphQL = true;
             this.downloadSettings.generateHTML = true;
             resolve();
             return;
           }
           
           this.downloadSettings.downloadImages = result.downloadImages !== false;
-          this.downloadSettings.useGraphQL = result.useGraphQL !== false;
           this.downloadSettings.generateHTML = result.generateHTML !== false;
           
           console.log('✅ 下载设置已加载:', this.downloadSettings);
@@ -315,7 +311,6 @@ class PostDownloader {
         console.error('❌ Chrome存储API调用失败:', error);
         // 使用默认设置
         this.downloadSettings.downloadImages = true;
-        this.downloadSettings.useGraphQL = true;
         this.downloadSettings.generateHTML = true;
         resolve();
       }
@@ -377,16 +372,12 @@ class PostDownloader {
               <span>下载图片并打包为ZIP</span>
             </label>
             <label class="download-setting-item">
-              <input type="checkbox" id="useGraphQLCheck" ${this.downloadSettings.useGraphQL ? 'checked' : ''}>
-              <span>使用GraphQL API（更快但可能不稳定）</span>
-            </label>
-            <label class="download-setting-item">
               <input type="checkbox" id="generateHTMLCheck" ${this.downloadSettings.generateHTML ? 'checked' : ''}>
               <span>同时生成HTML版本</span>
             </label>
           </div>
           <div class="download-note" style="margin-top: 15px; padding: 10px; background: #f8f9fa; border-radius: 4px; font-size: 12px; color: #666;">
-            提示：如果GraphQL下载失败，系统会自动切换到REST API
+            提示：下载可能需要一些时间，请耐心等待
           </div>
         </div>
         <div class="download-progress" style="display: none;">
@@ -414,7 +405,6 @@ class PostDownloader {
     const closeBtn = modal.querySelector('.download-modal-close');
     const optionBtns = modal.querySelectorAll('.download-option-btn');
     const downloadImagesCheck = modal.querySelector('#downloadImagesCheck');
-    const useGraphQLCheck = modal.querySelector('#useGraphQLCheck');
     const generateHTMLCheck = modal.querySelector('#generateHTMLCheck');
 
     closeBtn.addEventListener('click', () => {
@@ -433,13 +423,11 @@ class PostDownloader {
       btn.addEventListener('click', async () => {
         const count = btn.dataset.count;
         this.downloadSettings.downloadImages = downloadImagesCheck.checked;
-        this.downloadSettings.useGraphQL = useGraphQLCheck.checked;
         this.downloadSettings.generateHTML = generateHTMLCheck.checked;
         
         // 保存设置
         chrome.storage.sync.set({ 
           downloadImages: this.downloadSettings.downloadImages,
-          useGraphQL: this.downloadSettings.useGraphQL,
           generateHTML: this.downloadSettings.generateHTML
         });
         
@@ -486,23 +474,8 @@ class PostDownloader {
       if (count === 'all') {
         posts = await this.downloadAllPosts(username);
       } else {
-        // 优先尝试GraphQL，失败时降级到REST
-        if (this.downloadSettings.useGraphQL) {
-          try {
-            this.progressCallback(15, '尝试GraphQL API...');
-            const result = await this.apiService.fetchUserFeedsViaGraphQL(username, null, parseInt(count));
-            posts = result.posts || [];
-            console.log(`GraphQL成功获取${posts.length}条帖子`);
-          } catch (error) {
-            console.warn('GraphQL失败，降级到REST API:', error.message);
-            this.progressCallback(15, 'GraphQL失败，切换到REST API...');
-            posts = await this.apiService.fetchUserPosts(username, parseInt(count));
-            console.log(`REST API成功获取${posts.length}条帖子`);
-          }
-        } else {
-          posts = await this.apiService.fetchUserPosts(username, parseInt(count));
-          console.log(`REST API成功获取${posts.length}条帖子`);
-        }
+        posts = await this.apiService.fetchUserPosts(username, parseInt(count));
+        console.log(`REST API成功获取${posts.length}条帖子`);
       }
 
       if (posts.length === 0) {
@@ -557,7 +530,7 @@ class PostDownloader {
           <div style="font-weight: bold; margin-bottom: 8px;">下载失败</div>
           <div style="font-size: 14px; margin-bottom: 10px;">${error.message}</div>
           <div style="font-size: 12px; color: #666;">
-            建议：尝试关闭GraphQL选项，或稍后重试
+            建议：检查网络连接或稍后重试
           </div>
         </div>
       `;
@@ -572,8 +545,6 @@ class PostDownloader {
       retryBtn.onclick = () => {
         modal.remove();
         this.isDownloading = false;
-        // 关闭GraphQL重试
-        this.downloadSettings.useGraphQL = false;
         setTimeout(() => this.showDownloadOptions(username), 100);
       };
       
@@ -623,94 +594,10 @@ class PostDownloader {
     }, 5000);
   }
 
-  // 下载所有帖子（改进版，支持GraphQL）
+  // 下载所有帖子（使用REST API）
   async downloadAllPosts(username) {
-    // 优先尝试GraphQL，失败时降级到REST
-    if (this.downloadSettings.useGraphQL) {
-      try {
-        console.log('尝试使用GraphQL下载所有帖子...');
-        const posts = await this.downloadAllPostsViaGraphQL(username);
-        if (posts && posts.length > 0) {
-          console.log(`GraphQL成功下载${posts.length}条帖子`);
-          return posts;
-        }
-        throw new Error('GraphQL返回空结果');
-      } catch (error) {
-        console.warn('GraphQL下载失败，降级到REST API:', error.message);
-        this.progressCallback(20, '📡 GraphQL失败，切换到REST API...');
-        // 自动降级到REST API
-        return await this.downloadAllPostsViaREST(username);
-      }
-    } else {
-      return await this.downloadAllPostsViaREST(username);
-    }
-  }
-
-  // 使用GraphQL下载所有帖子
-  async downloadAllPostsViaGraphQL(username) {
-    const allPosts = [];
-    let loadMoreKey = null;
-    let hasMore = true;
-    let iteration = 0;
-    let consecutiveErrors = 0;
-    const limit = 100; // 增加每次请求数量
-
-    while (hasMore && iteration < 100 && consecutiveErrors < 3) { // 最多100次请求 (100*100 = 10000条)
-      this.progressCallback(
-        20 + (iteration * 0.5), 
-        `📡 获取帖子 ${allPosts.length + 1}+... (第${iteration + 1}批) - GraphQL`
-      );
-      
-      try {
-        const result = await this.apiService.fetchUserFeedsViaGraphQL(username, loadMoreKey, limit);
-        
-        if (!result.posts || result.posts.length === 0) {
-          console.log('GraphQL: 没有更多帖子了');
-          hasMore = false;
-          break;
-        }
-        
-        // 添加新帖子，去重
-        const newPosts = result.posts.filter(post => 
-          !allPosts.some(existingPost => existingPost.id === post.id)
-        );
-        
-        if (newPosts.length === 0) {
-          console.log('GraphQL: 所有帖子都是重复的，停止加载');
-          hasMore = false;
-          break;
-        }
-        
-        allPosts.push(...newPosts);
-        hasMore = result.hasNextPage;
-        loadMoreKey = result.nextLoadMoreKey;
-        
-        console.log(`GraphQL 第${iteration + 1}批：获取到${result.posts.length}条，新增${newPosts.length}条，总计${allPosts.length}条`);
-        
-        // 更新统计预览
-        this.updateStatsPreview(allPosts);
-        
-        // 重置错误计数
-        consecutiveErrors = 0;
-        
-      } catch (error) {
-        consecutiveErrors++;
-        console.error(`GraphQL 第${iteration + 1}批加载失败:`, error);
-        if (consecutiveErrors >= 3) {
-          throw new Error(`GraphQL连续失败${consecutiveErrors}次，停止尝试`);
-        }
-      }
-      
-      iteration++;
-      await new Promise(resolve => setTimeout(resolve, 600)); // 适当延迟
-    }
-
-    if (allPosts.length === 0) {
-      throw new Error('GraphQL未能获取任何帖子');
-    }
-
-    console.log(`GraphQL 所有帖子加载完成，总计${allPosts.length}条，共${iteration}批次`);
-    return allPosts;
+    console.log('开始使用REST API下载所有帖子...');
+    return await this.downloadAllPostsViaREST(username);
   }
 
   // 使用REST API下载所有帖子（保持兼容性）
@@ -1148,7 +1035,7 @@ class PostDownloader {
     markdown += `\n## 📋 下载信息\n\n`;
     markdown += `- **下载工具**: jike plus Chrome插件\n`;
     markdown += `- **下载时间**: ${now.toLocaleString('zh-CN')}\n`;
-    markdown += `- **API类型**: ${this.downloadSettings.useGraphQL ? 'GraphQL' : 'REST'}\n`;
+    markdown += `- **API类型**: REST\n`;
     markdown += `- **包含图片**: ${this.downloadSettings.downloadImages ? '是' : '否'}\n`;
     markdown += `\n---\n\n`;
     markdown += `*本文档由 [jike plus](https://github.com/xinyoulinxi/jike_client) 自动生成*\n`;
