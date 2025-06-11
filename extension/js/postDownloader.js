@@ -228,6 +228,12 @@ class PostDownloader {
       generateHTML: true // 是否生成HTML版本
     };
     
+    // 下载会话管理
+    this.currentDownloadId = null;
+    this.downloadCancelled = false;
+    this.activeTimeouts = new Set(); // 跟踪活跃的setTimeout
+    this.activeRequests = new Set(); // 跟踪活跃的网络请求
+    
     // 统计信息
     this.stats = {
       totalPosts: 0,
@@ -239,6 +245,59 @@ class PostDownloader {
       originalPosts: 0,
       reposts: 0
     };
+  }
+
+  // 生成新的下载ID
+  generateDownloadId() {
+    return Date.now() + '_' + Math.random().toString(36).substr(2, 9);
+  }
+
+  // 取消当前下载
+  cancelCurrentDownload() {
+    if (this.currentDownloadId) {
+      console.log(`🚫 取消下载任务: ${this.currentDownloadId}`);
+      this.downloadCancelled = true;
+      
+      // 清理所有活跃的setTimeout
+      this.activeTimeouts.forEach(timeoutId => {
+        clearTimeout(timeoutId);
+      });
+      this.activeTimeouts.clear();
+      
+      // 可以在这里添加网络请求取消逻辑（如果有AbortController）
+      this.activeRequests.clear();
+      
+      // 重置状态
+      this.progressCallback = null;
+      this.currentDownloadId = null;
+    }
+  }
+
+  // 重置所有下载状态
+  resetDownloadState() {
+    console.log('🔄 重置下载状态');
+    this.cancelCurrentDownload();
+    this.isDownloading = false;
+    this.downloadCancelled = false;
+    this.progressCallback = null;
+    this.currentDownloadId = null;
+  }
+
+  // 检查下载是否被取消
+  isDownloadCancelled(downloadId) {
+    return this.downloadCancelled || this.currentDownloadId !== downloadId;
+  }
+
+  // 安全的setTimeout，会自动跟踪和清理
+  safeSetTimeout(callback, delay, downloadId) {
+    const timeoutId = setTimeout(() => {
+      this.activeTimeouts.delete(timeoutId);
+      if (!this.isDownloadCancelled(downloadId)) {
+        callback();
+      }
+    }, delay);
+    this.activeTimeouts.add(timeoutId);
+    return timeoutId;
   }
 
   // 重置统计信息
@@ -654,12 +713,12 @@ class PostDownloader {
     const safeCloseModal = async () => {
       if (this.isDownloading) {
         const confirmClose = await this.showConfirmDialog(
-          '下载正在进行中，确定要关闭吗？\n关闭后下载将继续在后台进行。',
+          '下载正在进行中，确定要关闭吗？\n关闭后下载将被取消。',
           '确认关闭'
         );
         if (confirmClose) {
-          // 重置下载状态
-          this.isDownloading = false;
+          // 重置下载状态并取消后台任务
+          this.resetDownloadState();
           modal.remove();
           return true;
         }
@@ -727,7 +786,16 @@ class PostDownloader {
 
   // 开始下载
   async startDownload(username, count, modal) {
+    // 先取消之前的下载（如果有）
+    this.resetDownloadState();
+    
+    // 生成新的下载ID
+    const downloadId = this.generateDownloadId();
+    this.currentDownloadId = downloadId;
     this.isDownloading = true;
+    this.downloadCancelled = false;
+    
+    console.log(`🚀 开始新下载任务: ${downloadId}`);
     
     // 重置统计信息
     this.resetStats();
@@ -742,24 +810,42 @@ class PostDownloader {
     progressDiv.style.display = 'block';
 
     this.progressCallback = (progress, text) => {
-      progressFill.style.width = `${progress}%`;
-      progressText.textContent = text;
+      // 只有当前下载ID匹配时才更新进度
+      if (!this.isDownloadCancelled(downloadId)) {
+        progressFill.style.width = `${progress}%`;
+        progressText.textContent = text;
+      }
     };
 
     try {
       // 第一步：获取用户信息
       this.progressCallback(5, '获取用户信息...');
+      if (this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 下载已取消: ${downloadId} (获取用户信息前)`);
+        return;
+      }
+      
       const userInfo = await this.apiService.fetchUserData(username);
       
       // 第二步：获取帖子
       this.progressCallback(10, '获取帖子列表...');
+      if (this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 下载已取消: ${downloadId} (获取帖子前)`);
+        return;
+      }
+      
       let posts = [];
       
       if (count === 'all') {
-        posts = await this.downloadAllPosts(username);
+        posts = await this.downloadAllPosts(username, downloadId);
       } else {
-            posts = await this.apiService.fetchUserPosts(username, parseInt(count));
-            console.log(`REST API成功获取${posts.length}条帖子`);
+        posts = await this.apiService.fetchUserPosts(username, parseInt(count));
+        console.log(`REST API成功获取${posts.length}条帖子`);
+      }
+
+      if (this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 下载已取消: ${downloadId} (获取帖子后)`);
+        return;
       }
 
       if (posts.length === 0) {
@@ -775,18 +861,41 @@ class PostDownloader {
       let downloadedImages = [];
       if (this.downloadSettings.downloadImages) {
         this.progressCallback(40, '处理图片...');
-        downloadedImages = await this.processImages(posts);
+        if (this.isDownloadCancelled(downloadId)) {
+          console.log(`⏹️ 下载已取消: ${downloadId} (处理图片前)`);
+          return;
+        }
+        downloadedImages = await this.processImages(posts, downloadId);
+      }
+
+      if (this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 下载已取消: ${downloadId} (处理图片后)`);
+        return;
       }
 
       // 第四步：生成markdown
       this.progressCallback(70, '生成Markdown文档...');
+      if (this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 下载已取消: ${downloadId} (生成Markdown前)`);
+        return;
+      }
+      
       const markdown = await this.generateMarkdown(userInfo, posts, username);
 
       // 第五步：生成HTML（如果需要）
       let htmlContent = '';
       if (this.downloadSettings.generateHTML) {
         this.progressCallback(80, '生成HTML文档...');
+        if (this.isDownloadCancelled(downloadId)) {
+          console.log(`⏹️ 下载已取消: ${downloadId} (生成HTML前)`);
+          return;
+        }
         htmlContent = await this.generateHTML(userInfo, posts, username);
+      }
+
+      if (this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 下载已取消: ${downloadId} (生成文档后)`);
+        return;
       }
 
       // 第六步：创建并下载包
@@ -800,18 +909,31 @@ class PostDownloader {
         }
       }
 
+      if (this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 下载已取消: ${downloadId} (下载完成后)`);
+        return;
+      }
+
       this.progressCallback(100, '下载完成！');
       
       // 显示统计信息
-      setTimeout(() => {
-        this.showCompletionStats(modal);
-      }, 1000);
+      this.safeSetTimeout(() => {
+        if (!this.isDownloadCancelled(downloadId)) {
+          this.showCompletionStats(modal);
+        }
+      }, 1000, downloadId);
 
     } catch (error) {
       console.error('下载失败:', error);
       
+      // 如果下载被取消，不显示错误信息
+      if (this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 下载已取消: ${downloadId} (错误处理)`);
+        return;
+      }
+      
       // 确保在错误情况下重置状态
-      this.isDownloading = false;
+      this.resetDownloadState();
       
       progressText.innerHTML = `
         <div style="color: #ff4444; text-align: center;">
@@ -832,8 +954,7 @@ class PostDownloader {
       `;
       retryBtn.onclick = () => {
         modal.remove();
-        // 状态已在catch中重置，这里只是保险
-        this.isDownloading = false;
+        this.resetDownloadState();
         setTimeout(() => this.showDownloadOptions(username), 100);
       };
       
@@ -845,8 +966,7 @@ class PostDownloader {
       `;
       closeBtn.onclick = () => {
         modal.remove();
-        // 状态已在catch中重置，这里只是保险
-        this.isDownloading = false;
+        this.resetDownloadState();
       };
       
       progressText.appendChild(retryBtn);
@@ -879,19 +999,19 @@ class PostDownloader {
     
     // 5秒后关闭弹窗
     setTimeout(() => {
-      this.isDownloading = false;
+      this.resetDownloadState();
       modal.remove();
     }, 5000);
   }
 
   // 下载所有帖子（使用REST API）
-  async downloadAllPosts(username) {
+  async downloadAllPosts(username, downloadId) {
     console.log('开始使用REST API下载所有帖子...');
-        return await this.downloadAllPostsViaREST(username);
+    return await this.downloadAllPostsViaREST(username, downloadId);
   }
 
   // 使用REST API下载所有帖子（保持兼容性）
-  async downloadAllPostsViaREST(username) {
+  async downloadAllPostsViaREST(username, downloadId) {
     const allPosts = [];
     let loadMoreKey = null;
     let hasMore = true;
@@ -902,6 +1022,12 @@ class PostDownloader {
     console.log('开始使用REST API下载所有帖子...');
 
     while (hasMore && iteration < 100 && consecutiveErrors < 3) { // 最多100次请求
+      // 检查是否被取消
+      if (downloadId && this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 帖子获取被取消: ${downloadId} (第${iteration + 1}批)`);
+        return allPosts; // 返回已获取的帖子
+      }
+      
       this.progressCallback(
         20 + (iteration * 0.5), 
         `获取帖子 ${allPosts.length + 1}-${allPosts.length + limit}... (第${iteration + 1}批) - REST`
@@ -909,6 +1035,12 @@ class PostDownloader {
       
       try {
         const result = await this.apiService.fetchUserPostsWithPagination(username, limit, loadMoreKey);
+        
+        // 再次检查是否被取消（网络请求后）
+        if (downloadId && this.isDownloadCancelled(downloadId)) {
+          console.log(`⏹️ 帖子获取被取消: ${downloadId} (第${iteration + 1}批完成后)`);
+          return allPosts;
+        }
         
         if (!result || !result.posts || result.posts.length === 0) {
           console.log('REST: 没有更多帖子了');
@@ -1008,7 +1140,7 @@ class PostDownloader {
   }
 
   // 并发处理图片下载（改进版）
-  async processImages(posts) {
+  async processImages(posts, downloadId) {
     if (!this.downloadSettings.downloadImages) {
       return [];
     }
@@ -1041,6 +1173,12 @@ class PostDownloader {
     let processedCount = 0;
     
     for (let i = 0; i < allImages.length; i += batchSize) {
+      // 检查是否被取消
+      if (downloadId && this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 图片下载被取消: ${downloadId} (已处理${processedCount}/${allImages.length})`);
+        return downloadedImages; // 返回已下载的图片
+      }
+      
       const batch = allImages.slice(i, i + batchSize);
       
       this.progressCallback(
@@ -1066,6 +1204,12 @@ class PostDownloader {
       });
       
       const results = await Promise.allSettled(downloadPromises);
+      
+      // 再次检查是否被取消（批次完成后）
+      if (downloadId && this.isDownloadCancelled(downloadId)) {
+        console.log(`⏹️ 图片下载被取消: ${downloadId} (批次${Math.floor(i/batchSize) + 1}完成后)`);
+        return downloadedImages;
+      }
       
       results.forEach(result => {
         if (result.status === 'fulfilled' && result.value) {
