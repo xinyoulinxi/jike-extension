@@ -265,7 +265,11 @@ class ApiService {
     
     // 获取头像
     let avatar = '';
-    if (user.avatarImage && user.avatarImage.picUrl) {
+    if (user.avatarImage && user.avatarImage.smallPicUrl) {
+      avatar = user.avatarImage.smallPicUrl;
+    } else if (user.avatarImage && user.avatarImage.thumbnailUrl) {
+      avatar = user.avatarImage.thumbnailUrl;
+    } else if (user.avatarImage && user.avatarImage.picUrl) {
       avatar = user.avatarImage.picUrl;
     } else if (user.profileImageUrl) {
       avatar = user.profileImageUrl;
@@ -900,7 +904,7 @@ class ApiService {
               user: {
                 username: comment.user?.username || '匿名用户',
                 screenName: comment.user?.screenName || '匿名用户',
-                avatar: comment.user?.avatarImage?.picUrl || ''
+                avatar: comment.user?.avatarImage?.smallPicUrl || comment.user?.avatarImage?.thumbnailUrl || comment.user?.avatarImage?.picUrl || ''
               },
               createdAt: comment.createdAt,
               pictures: comment.pictures || [],

@@ -258,7 +258,7 @@ function createUserPreviewCard() {
     hoverTimeout = setTimeout(() => {
       const uid = extractUID(avatarLink.href);
       
-      // 获取原始头像，优先使用大头像，如果没有则使用小头像
+      // 获取原始头像，优先使用小头像，如果没有则使用大头像
       let originalAvatar = '';
       const img = avatarLink.querySelector('img');
       if (img && img.src) {
@@ -643,7 +643,11 @@ function createUserPreviewCard() {
     }
     
     let avatar = '';
-    if (user.avatarImage && user.avatarImage.picUrl) {
+    if (user.avatarImage && user.avatarImage.smallPicUrl) {
+      avatar = user.avatarImage.smallPicUrl;
+    } else if (user.avatarImage && user.avatarImage.thumbnailUrl) {
+      avatar = user.avatarImage.thumbnailUrl;
+    } else if (user.avatarImage && user.avatarImage.picUrl) {
       avatar = user.avatarImage.picUrl;
     } else if (user.profileImageUrl) {
       avatar = user.profileImageUrl;

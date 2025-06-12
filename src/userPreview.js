@@ -499,7 +499,11 @@ class UserPreviewCard {
     
     // 提取头像
     let avatar = '';
-    if (user.avatarImage && user.avatarImage.picUrl) {
+    if (user.avatarImage && user.avatarImage.smallPicUrl) {
+      avatar = user.avatarImage.smallPicUrl;
+    } else if (user.avatarImage && user.avatarImage.thumbnailUrl) {
+      avatar = user.avatarImage.thumbnailUrl;
+    } else if (user.avatarImage && user.avatarImage.picUrl) {
       avatar = user.avatarImage.picUrl;
     } else if (user.profileImageUrl) {
       avatar = user.profileImageUrl;

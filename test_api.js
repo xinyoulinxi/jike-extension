@@ -45,7 +45,7 @@ async function testJikeAPI() {
             name: data.user.screenName,
             bio: data.user.bio,
             stats: data.user.statsCount,
-            avatar: data.user.avatarImage?.picUrl
+            avatar: data.user.avatarImage?.smallPicUrl || data.user.avatarImage?.thumbnailUrl || data.user.avatarImage?.picUrl
           });
         }
         
