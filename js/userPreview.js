@@ -11,6 +11,40 @@ class UserPreview {
     this.hideTimeout = null;
     this.previewCard = null;
     this.initialized = false;
+    this.mode = 'hotCommentsOnly'; // 'all' | 'hotCommentsOnly' | 'off'
+  }
+
+  // 动态切换预览生效范围
+  setMode(mode) {
+    this.mode = mode || 'off';
+    if (typeof document !== 'undefined' && document.documentElement) {
+      document.documentElement.classList.toggle(
+        'jike-plus-override-native-hovercard',
+        this.mode === 'all'
+      );
+    }
+    if (this.mode === 'off') {
+      clearTimeout(this.hoverTimeout);
+      this.hoverTimeout = null;
+      this.clearHideTimeout();
+      if (this.previewCard) {
+        this.hidePreview();
+      }
+    }
+  }
+
+  // 兼容旧调用
+  setEnabled(enabled) {
+    this.setMode(enabled ? 'all' : 'off');
+  }
+
+  // 判断当前链接是否允许触发预览卡片
+  canTriggerOnLink(link) {
+    if (!link || this.mode === 'off') return false;
+    if (this.mode === 'hotCommentsOnly') {
+      return Boolean(link.closest('.hot-comments-container'));
+    }
+    return true;
   }
 
   // 初始化用户预览功能
@@ -64,29 +98,33 @@ class UserPreview {
   bindEvents() {
     // 鼠标悬停事件
     document.addEventListener('mouseover', (e) => {
+      if (this.mode === 'off') return;
       const avatarLink = e.target.closest('a[href*="/u/"]');
-      if (avatarLink && this.isAvatarLink(avatarLink)) {
+      if (avatarLink && this.canTriggerOnLink(avatarLink) && this.isAvatarLink(avatarLink)) {
         this.handleMouseEnter(e, avatarLink);
       }
     });
 
     document.addEventListener('mouseout', (e) => {
+      if (this.mode === 'off') return;
       const avatarLink = e.target.closest('a[href*="/u/"]');
-      if (avatarLink && this.isAvatarLink(avatarLink)) {
+      if (avatarLink && this.canTriggerOnLink(avatarLink) && this.isAvatarLink(avatarLink)) {
         this.handleMouseLeave(e);
       }
     });
 
     // 点击事件
     document.addEventListener('click', (e) => {
+      if (this.mode === 'off') return;
       const avatarLink = e.target.closest('a[href*="/u/"]');
-      if (avatarLink && this.isAvatarLink(avatarLink)) {
+      if (avatarLink && this.canTriggerOnLink(avatarLink) && this.isAvatarLink(avatarLink)) {
         this.handleClick(e, avatarLink);
       }
     });
 
     // 全局鼠标移动事件
     document.addEventListener('mousemove', (e) => {
+      if (this.mode === 'off') return;
       this.handleMouseMove(e);
     });
 
@@ -109,9 +147,11 @@ class UserPreview {
 
   // 处理鼠标进入事件
   handleMouseEnter(event, avatarLink) {
+    if (!this.canTriggerOnLink(avatarLink)) return;
     this.clearHideTimeout();
     
     this.hoverTimeout = setTimeout(() => {
+      if (!this.canTriggerOnLink(avatarLink)) return;
       const uid = this.extractUID(avatarLink.href);
       
       if (!this.shouldShowPreview(uid)) {
@@ -119,10 +159,12 @@ class UserPreview {
         return;
       }
       
-      // 获取原始头像
+      // 获取原始头像（兼容昵称链接，从同级评论用户容器取头像）
       let originalAvatar = '';
-      const img = avatarLink.querySelector('img');
-      if (img && img.src) {
+      const img =
+        avatarLink.querySelector('img') ||
+        avatarLink.closest('.comment-user')?.querySelector('img.comment-avatar');
+      if (img && img.src && !img.src.startsWith('data:image/svg+xml')) {
         originalAvatar = img.src;
         // 如果是小头像，尝试获取更大尺寸的版本
         if (originalAvatar.includes('!120x120r')) {
@@ -192,7 +234,7 @@ class UserPreview {
     
     // 检查鼠标是否在头像链接上
     const avatarLink = event.target.closest('a[href*="/u/"]');
-    const isOverAvatar = avatarLink && this.isAvatarLink(avatarLink);
+    const isOverAvatar = avatarLink && this.canTriggerOnLink(avatarLink) && this.isAvatarLink(avatarLink);
     
     if (isOverCard || isOverAvatar) {
       // 鼠标在卡片上或头像上，清除隐藏定时器
@@ -235,6 +277,7 @@ class UserPreview {
 
   // 隐藏预览卡片
   hidePreview() {
+    if (!this.previewCard) return;
     this.previewCard.classList.remove('show');
     
     // 清除当前用户标记

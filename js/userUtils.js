@@ -6,6 +6,16 @@
 class UserUtils {
   // 判断是否是头像链接或用户链接
   static isAvatarLink(link) {
+    if (!link) return false;
+
+    // 避免在即刻原生悬停卡片或插件自身预览卡片内部重复触发套娃弹窗
+    if (
+      link.closest('.mantine-HoverCard-dropdown') ||
+      link.closest('.user-preview-card')
+    ) {
+      return false;
+    }
+
     const img = link.querySelector('img');
     const href = link.href || '';
     
@@ -13,6 +23,16 @@ class UserUtils {
     
     if (!isUserLink) {
       return false;
+    }
+
+    // 优先支持插件热评列表中的评论者头像和昵称链接
+    if (link.closest('.hot-comments-container')) {
+      return true;
+    }
+
+    // 支持即刻新版 CSS Modules 用户名链接（span._username_* > a）
+    if (link.closest('[class*="_username_"]')) {
+      return true;
     }
     
     // 检查是否是传统头像链接

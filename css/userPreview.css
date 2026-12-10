@@ -1,3 +1,9 @@
+/* 开启“全局用户预览”时隐藏即刻原生用户悬停卡片，避免双弹窗重叠 */
+html.jike-plus-override-native-hovercard .mantine-HoverCard-dropdown:has(a[href*="/u/"]) {
+  display: none !important;
+  pointer-events: none !important;
+}
+
 .user-preview-card {
   position: fixed;
   z-index: 10000;
@@ -13,9 +19,9 @@
   overflow: hidden;
   opacity: 0;
   visibility: hidden;
-  transform: scale(0.8) translateY(10px);
-  transition: all 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
-  pointer-events: auto;
+  transform: translateY(4px);
+  transition: opacity 0.16s ease, transform 0.16s ease, visibility 0.16s ease;
+  pointer-events: none;
   font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   box-sizing: border-box;
   overscroll-behavior: contain;
@@ -26,41 +32,32 @@
 .user-preview-card.show {
   opacity: 1;
   visibility: visible;
-  transform: scale(1) translateY(0);
+  transform: translate3d(0, 0, 0);
   pointer-events: auto;
 }
 
-/* 不同位置的动画效果 */
+/* 贴近原生 HoverCard 的轻柔淡入方向，不对 left/top 做过渡避免跨屏飞入 */
 .user-preview-card.position-bottom {
-  transform-origin: top center;
-}
-
-.user-preview-card.position-bottom.show {
-  transform: scale(1) translateY(0);
+  transform: translateY(4px);
 }
 
 .user-preview-card.position-top {
-  transform-origin: bottom center;
-}
-
-.user-preview-card.position-top.show {
-  transform: scale(1) translateY(0);
+  transform: translateY(-4px);
 }
 
 .user-preview-card.position-left {
-  transform-origin: right center;
-}
-
-.user-preview-card.position-left.show {
-  transform: scale(1) translateX(0);
+  transform: translateX(-4px);
 }
 
 .user-preview-card.position-right {
-  transform-origin: left center;
+  transform: translateX(4px);
 }
 
+.user-preview-card.position-bottom.show,
+.user-preview-card.position-top.show,
+.user-preview-card.position-left.show,
 .user-preview-card.position-right.show {
-  transform: scale(1) translateX(0);
+  transform: translate3d(0, 0, 0);
 }
 
 .user-preview-card.position-overlay {
