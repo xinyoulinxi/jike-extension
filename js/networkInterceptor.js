@@ -2,6 +2,8 @@
  * MAIN-world 网络拦截器
  * 在即刻网页主环境中监听 fetch / XHR，无侵入收集信息流帖子元数据与认证头，
  * 通过 postMessage 同步给隔离世界的插件脚本，避免靠 DOM 模糊反查帖子 ID。
+ * 注意：绝不调用 xhr.getResponseHeader('x-jike-access-token')，因为跨域 CORS 未暴露该响应头，
+ * 调用会触发浏览器底层 "Refused to get unsafe header" 报错。
  */
 (function () {
   if (window.__jikePlusInterceptorInstalled) return;
@@ -9,21 +11,23 @@
 
   const MESSAGE_SOURCE = 'jike-plus-interceptor';
   const CONTENT_SOURCE = 'jike-plus-content';
-  const API_HOST = 'api.ruguoapp.com';
   const MAX_BUFFERED_POSTS = 300;
   let lastReportedToken = null;
+  let lastReportedRefreshToken = null;
   const bufferedPosts = new Map();
 
   function reportToken(token, force = false) {
     if (!token || typeof token !== 'string') return;
-    if (!force && token === lastReportedToken) return;
-    lastReportedToken = token;
+    const cleaned = token.trim();
+    if (!cleaned) return;
+    if (!force && cleaned === lastReportedToken) return;
+    lastReportedToken = cleaned;
     try {
       window.postMessage(
         {
           source: MESSAGE_SOURCE,
           type: 'AUTH_TOKEN',
-          token
+          token: cleaned
         },
         window.location.origin
       );
@@ -32,27 +36,43 @@
     }
   }
 
-  function extractTokenFromHeaders(headers) {
+  function reportRefreshToken(token, force = false) {
+    if (!token || typeof token !== 'string') return;
+    const cleaned = token.trim();
+    if (!cleaned) return;
+    if (!force && cleaned === lastReportedRefreshToken) return;
+    lastReportedRefreshToken = cleaned;
+    try {
+      window.postMessage(
+        {
+          source: MESSAGE_SOURCE,
+          type: 'REFRESH_TOKEN',
+          token: cleaned
+        },
+        window.location.origin
+      );
+    } catch (e) {
+      // 忽略 postMessage 异常
+    }
+  }
+
+  function extractHeaderCaseInsensitive(headers, targetLowerName) {
     if (!headers) return null;
     try {
-      if (headers instanceof Headers) {
-        return (
-          headers.get('x-jike-access-token') ||
-          headers.get('X-Jike-Access-Token') ||
-          null
-        );
+      if (typeof Headers !== 'undefined' && headers instanceof Headers) {
+        return headers.get(targetLowerName) || null;
       }
       if (Array.isArray(headers)) {
-        for (const [k, v] of headers) {
-          if (String(k).toLowerCase() === 'x-jike-access-token' && v) {
-            return v;
+        for (const entry of headers) {
+          if (Array.isArray(entry) && String(entry[0]).toLowerCase() === targetLowerName && entry[1]) {
+            return entry[1];
           }
         }
         return null;
       }
       if (typeof headers === 'object') {
         for (const key of Object.keys(headers)) {
-          if (key.toLowerCase() === 'x-jike-access-token' && headers[key]) {
+          if (key.toLowerCase() === targetLowerName && headers[key]) {
             return headers[key];
           }
         }
@@ -63,15 +83,47 @@
     return null;
   }
 
+  function captureOutgoingHeaders(headers) {
+    const access = extractHeaderCaseInsensitive(headers, 'x-jike-access-token');
+    if (access) reportToken(access);
+    const refresh = extractHeaderCaseInsensitive(headers, 'x-jike-refresh-token');
+    if (refresh) reportRefreshToken(refresh);
+  }
+
+  function extractTokensFromJson(json) {
+    if (!json || typeof json !== 'object') return;
+    const access =
+      json['x-jike-access-token'] ||
+      json['X-Jike-Access-Token'] ||
+      json.data?.['x-jike-access-token'] ||
+      json.accessToken ||
+      json.data?.accessToken;
+    const refresh =
+      json['x-jike-refresh-token'] ||
+      json['X-Jike-Refresh-Token'] ||
+      json.data?.['x-jike-refresh-token'] ||
+      json.refreshToken ||
+      json.data?.refreshToken;
+    if (typeof access === 'string' && access) reportToken(access);
+    if (typeof refresh === 'string' && refresh) reportRefreshToken(refresh);
+  }
+
   function normalizePostItem(raw) {
     if (!raw || typeof raw !== 'object') return null;
 
-    // 兼容嵌套包裹格式（如 recommendFeed / followingUpdates 中的 item）
+    // 兼容嵌套包裹格式（如 recommendFeed / followingUpdates / collections 中的 item）
     const post = raw.item && typeof raw.item === 'object' && raw.item.id ? raw.item : raw;
     if (!post.id) return null;
 
     const validTypes = ['ORIGINAL_POST', 'REPOST', 'QUESTION', 'ANSWER'];
-    const postType = post.type || (post.target ? 'REPOST' : '');
+    let postType = post.type || '';
+    if (!postType && typeof post.__typename === 'string') {
+      if (post.__typename === 'OriginalPost') postType = 'ORIGINAL_POST';
+      else if (post.__typename === 'Repost') postType = 'REPOST';
+    }
+    if (!postType && post.target) {
+      postType = 'REPOST';
+    }
     if (!validTypes.includes(postType)) return null;
 
     const username = post.user?.username || raw.user?.username || '';
@@ -103,6 +155,12 @@
       }
       if (Array.isArray(payload.data.items)) {
         candidates.push(...payload.data.items);
+      }
+      if (Array.isArray(payload.data.nodes)) {
+        candidates.push(...payload.data.nodes);
+      }
+      if (Array.isArray(payload.data.userProfile?.feeds?.nodes)) {
+        candidates.push(...payload.data.userProfile.feeds.nodes);
       }
       if (payload.data.id) {
         candidates.push(payload.data);
@@ -153,6 +211,9 @@
     if (lastReportedToken) {
       reportToken(lastReportedToken, true);
     }
+    if (lastReportedRefreshToken) {
+      reportRefreshToken(lastReportedRefreshToken, true);
+    }
     if (bufferedPosts.size > 0) {
       try {
         window.postMessage(
@@ -169,9 +230,13 @@
     }
   });
 
-  function shouldInspectResponse(url) {
+  function isJikeApiUrl(url) {
     if (!url || typeof url !== 'string') return false;
-    if (!url.includes(API_HOST)) return false;
+    return url.includes('ruguoapp.com') || url.includes('okjike.com/api');
+  }
+
+  function shouldInspectPostPayload(url) {
+    if (!isJikeApiUrl(url)) return false;
     return (
       url.includes('/personalUpdate/') ||
       url.includes('/recommendFeed/') ||
@@ -179,8 +244,30 @@
       url.includes('/originalPosts/') ||
       url.includes('/reposts/') ||
       url.includes('/collections/') ||
-      url.includes('/search/')
+      url.includes('/search/') ||
+      url.includes('/graphql')
     );
+  }
+
+  function isAuthTokenUrl(url) {
+    if (!isJikeApiUrl(url)) return false;
+    return url.includes('app_auth_tokens') || url.includes('/users/profile');
+  }
+
+  // 安全读取 XHR JSON 响应（避免 responseType === 'json' 时访问 responseText 抛出 InvalidStateError）
+  function readXhrJson(xhr) {
+    try {
+      if (xhr.responseType === 'json') {
+        return xhr.response && typeof xhr.response === 'object' ? xhr.response : null;
+      }
+      if (!xhr.responseType || xhr.responseType === 'text') {
+        const text = xhr.responseText;
+        return text ? JSON.parse(text) : null;
+      }
+    } catch (e) {
+      return null;
+    }
+    return null;
   }
 
   // 1. 拦截 fetch
@@ -193,12 +280,8 @@
         const init = args[1];
         url = typeof input === 'string' ? input : input?.url || '';
 
-        if (url.includes(API_HOST)) {
-          const token =
-            extractTokenFromHeaders(init?.headers) ||
-            extractTokenFromHeaders(input?.headers);
-          if (token) reportToken(token);
-        }
+        captureOutgoingHeaders(init?.headers);
+        captureOutgoingHeaders(input?.headers);
       } catch (e) {
         // 不影响原始请求
       }
@@ -206,14 +289,19 @@
       const response = await originalFetch.apply(this, args);
 
       try {
-        if (response && response.ok && shouldInspectResponse(url)) {
+        const inspectPosts = shouldInspectPostPayload(url);
+        const inspectAuth = isAuthTokenUrl(url);
+        if (response && response.ok && (inspectPosts || inspectAuth)) {
           const cloned = response.clone();
           cloned
             .json()
             .then((json) => {
-              const posts = extractPostsFromPayload(json);
-              if (posts.length > 0) {
-                reportPosts(posts);
+              extractTokensFromJson(json);
+              if (inspectPosts) {
+                const posts = extractPostsFromPayload(json);
+                if (posts.length > 0) {
+                  reportPosts(posts);
+                }
               }
             })
             .catch(() => {});
@@ -238,13 +326,11 @@
 
   XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
     try {
-      if (
-        this.__jikePlusUrl &&
-        this.__jikePlusUrl.includes(API_HOST) &&
-        String(name).toLowerCase() === 'x-jike-access-token' &&
-        value
-      ) {
-        reportToken(value);
+      const lower = String(name).toLowerCase();
+      if (lower === 'x-jike-access-token' && value) {
+        reportToken(String(value));
+      } else if (lower === 'x-jike-refresh-token' && value) {
+        reportRefreshToken(String(value));
       }
     } catch (e) {
       // 忽略异常
@@ -254,14 +340,22 @@
 
   XMLHttpRequest.prototype.send = function (...args) {
     try {
-      if (shouldInspectResponse(this.__jikePlusUrl)) {
+      const reqUrl = this.__jikePlusUrl || '';
+      const inspectPosts = shouldInspectPostPayload(reqUrl);
+      const inspectAuth = isAuthTokenUrl(reqUrl);
+      if (inspectPosts || inspectAuth) {
         this.addEventListener('load', () => {
           try {
-            if (this.status >= 200 && this.status < 300 && this.responseText) {
-              const json = JSON.parse(this.responseText);
-              const posts = extractPostsFromPayload(json);
-              if (posts.length > 0) {
-                reportPosts(posts);
+            if (this.status >= 200 && this.status < 300) {
+              const json = readXhrJson(this);
+              if (json) {
+                extractTokensFromJson(json);
+                if (inspectPosts) {
+                  const posts = extractPostsFromPayload(json);
+                  if (posts.length > 0) {
+                    reportPosts(posts);
+                  }
+                }
               }
             }
           } catch (e) {

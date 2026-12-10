@@ -915,7 +915,7 @@ class HotComments {
         }
       } catch (error) {
         if (this.destroyed) return;
-        console.error('加载热评时出错:', error);
+        console.warn('加载热评时出错:', error.message || error);
         this.commentCache.set(cacheKey, { status: 'ERROR', data: args });
         this.showError(container, args);
       } finally {

@@ -21,46 +21,274 @@ class ApiService {
     }
   }
 
-  // 获取认证头信息（支持拦截到的 Token、localStorage 与 Cookie 兜底）
-  async getAuthHeaders() {
-    try {
-      const authHeaders = {};
-      let token = ApiService.capturedToken || null;
+  // 规范化从存储中读取的 token（去掉可能的引号包裹）
+  static cleanToken(raw) {
+    if (!raw || typeof raw !== 'string') return null;
+    const trimmed = raw.trim().replace(/^"(.*)"$/, '$1');
+    return trimmed || null;
+  }
 
-      if (!token && typeof localStorage !== 'undefined') {
-        const localStorageKeys = [
-          'JK_ACCESS_TOKEN',
-          'x-jike-access-token',
-          'access_token',
-          'token',
-          'auth_token'
-        ];
-        for (const key of localStorageKeys) {
-          const val = localStorage.getItem(key);
-          if (val) {
-            token = val;
-            break;
+  // 判断 JWT 是否已过期（留 10 秒缓冲）
+  static isJwtExpired(token) {
+    try {
+      if (!token || typeof token !== 'string') return false;
+      const parts = token.split('.');
+      if (parts.length !== 3) return false;
+      const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+      const padded = base64 + '='.repeat((4 - (base64.length % 4)) % 4);
+      const payload = JSON.parse(atob(padded));
+      if (payload && typeof payload.exp === 'number') {
+        return payload.exp * 1000 < Date.now() - 10 * 1000;
+      }
+    } catch (e) {
+      return false;
+    }
+    return false;
+  }
+
+  static saveCapturedAccessToken(token) {
+    const cleaned = ApiService.cleanToken(token);
+    if (!cleaned) return;
+    ApiService.capturedToken = cleaned;
+    try {
+      sessionStorage.setItem('__jike_plus_access_token', cleaned);
+    } catch (e) {
+      // 忽略存储异常
+    }
+  }
+
+  static saveCapturedRefreshToken(token) {
+    const cleaned = ApiService.cleanToken(token);
+    if (!cleaned) return;
+    ApiService.capturedRefreshToken = cleaned;
+    try {
+      sessionStorage.setItem('__jike_plus_refresh_token', cleaned);
+    } catch (e) {
+      // 忽略存储异常
+    }
+  }
+
+  // 从 sessionStorage / localStorage / Cookie 中检索最佳 Token（优先未过期的 JWT）
+  static findStoredToken(isRefresh = false, excludeToken = null) {
+    const candidates = [];
+    const pushCandidate = (val) => {
+      const cleaned = ApiService.cleanToken(val);
+      if (cleaned && cleaned !== excludeToken && !candidates.includes(cleaned)) {
+        candidates.push(cleaned);
+      }
+    };
+
+    if (isRefresh) {
+      pushCandidate(ApiService.capturedRefreshToken);
+      try {
+        pushCandidate(sessionStorage.getItem('__jike_plus_refresh_token'));
+      } catch (e) {}
+    } else {
+      pushCandidate(ApiService.capturedToken);
+      try {
+        pushCandidate(sessionStorage.getItem('__jike_plus_access_token'));
+      } catch (e) {}
+    }
+
+    const explicitKeys = isRefresh
+      ? ['JK_REFRESH_TOKEN', 'x-jike-refresh-token', 'jike-refresh-token', 'refresh_token', 'refreshToken']
+      : ['JK_ACCESS_TOKEN', 'x-jike-access-token', 'jike-access-token', 'access_token', 'accessToken', 'auth_token', 'token'];
+
+    try {
+      if (typeof localStorage !== 'undefined') {
+        for (const key of explicitKeys) {
+          pushCandidate(localStorage.getItem(key));
+        }
+      }
+    } catch (e) {}
+
+    for (const key of explicitKeys) {
+      pushCandidate(ApiService.getCookieValue(key));
+    }
+
+    // 扫描 localStorage 与 Cookie 中的 JWT 值（兼容即刻前端任意键名变更）
+    const jwtRegex = /eyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g;
+    try {
+      if (typeof localStorage !== 'undefined') {
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i) || '';
+          if (k.startsWith('__jike_plus_')) continue;
+          const keyIsRefresh = /refresh/i.test(k);
+          if (keyIsRefresh !== isRefresh) continue;
+          const rawVal = localStorage.getItem(k);
+          if (!rawVal) continue;
+          const matches = rawVal.match(jwtRegex);
+          if (matches) {
+            matches.forEach(pushCandidate);
           }
         }
       }
+    } catch (e) {}
 
-      if (!token) {
-        token =
-          ApiService.getCookieValue('x-jike-access-token') ||
-          ApiService.getCookieValue('JK_ACCESS_TOKEN') ||
-          null;
+    try {
+      if (typeof document !== 'undefined' && document.cookie) {
+        const pairs = document.cookie.split(';');
+        for (const pair of pairs) {
+          const eqIdx = pair.indexOf('=');
+          if (eqIdx < 0) continue;
+          const k = pair.slice(0, eqIdx).trim();
+          const v = decodeURIComponent(pair.slice(eqIdx + 1).trim());
+          const keyIsRefresh = /refresh/i.test(k);
+          if (keyIsRefresh !== isRefresh) continue;
+          const matches = v.match(jwtRegex);
+          if (matches) {
+            matches.forEach(pushCandidate);
+          }
+        }
       }
+    } catch (e) {}
 
+    // 优先返回未过期的 Token
+    for (const token of candidates) {
+      if (!ApiService.isJwtExpired(token)) {
+        return token;
+      }
+    }
+    return candidates[0] || null;
+  }
+
+  // 从 localStorage 读取最新 token（兼容旧调用）
+  static getLocalStorageToken() {
+    return ApiService.findStoredToken(false);
+  }
+
+  // 使用 refresh token 主动刷新 access token（并发去重）
+  static async refreshAccessToken(failedAccessToken = null) {
+    if (ApiService.inFlightTokenRefresh) {
+      return ApiService.inFlightTokenRefresh;
+    }
+
+    ApiService.inFlightTokenRefresh = (async () => {
+      try {
+        const refreshToken = ApiService.findStoredToken(true);
+        const headers = {
+          Accept: 'application/json, text/plain, */*'
+        };
+        if (refreshToken) {
+          headers['x-jike-refresh-token'] = refreshToken;
+        }
+        if (failedAccessToken) {
+          headers['x-jike-access-token'] = failedAccessToken;
+        }
+
+        for (const method of ['POST', 'GET']) {
+          try {
+            const resp = await fetch('https://api.ruguoapp.com/app_auth_tokens.refresh', {
+              method,
+              credentials: 'include',
+              headers
+            });
+            if (!resp.ok) continue;
+            const data = await resp.json();
+            const newAccess =
+              data?.['x-jike-access-token'] ||
+              data?.data?.['x-jike-access-token'] ||
+              data?.accessToken ||
+              null;
+            const newRefresh =
+              data?.['x-jike-refresh-token'] ||
+              data?.data?.['x-jike-refresh-token'] ||
+              data?.refreshToken ||
+              null;
+            if (newRefresh) {
+              ApiService.saveCapturedRefreshToken(newRefresh);
+            }
+            if (newAccess && newAccess !== failedAccessToken) {
+              ApiService.saveCapturedAccessToken(newAccess);
+              return ApiService.cleanToken(newAccess);
+            }
+          } catch (e) {
+            // 继续尝试下一种方式
+          }
+        }
+      } finally {
+        ApiService.inFlightTokenRefresh = null;
+      }
+      return null;
+    })();
+
+    return ApiService.inFlightTokenRefresh;
+  }
+
+  // 获取认证头信息（支持拦截到的 Token、sessionStorage、localStorage 与 Cookie）
+  async getAuthHeaders() {
+    try {
+      const authHeaders = {};
+      const token = ApiService.findStoredToken(false);
       if (token) {
-        authHeaders['Authorization'] = `Bearer ${token}`;
-        authHeaders['X-Jike-Access-Token'] = token;
+        authHeaders['x-jike-access-token'] = token;
       }
-
       return authHeaders;
     } catch (error) {
-      console.error('获取认证信息失败:', error);
+      console.warn('获取认证信息失败:', error);
       return {};
     }
+  }
+
+  // 统一带鉴权与 401 自动刷新 Token / Cookie 重试的 fetch
+  async authedFetch(url, options = {}) {
+    const baseHeaders = { ...(options.headers || {}) };
+    const authHeaders = await this.getAuthHeaders();
+    const usedToken = authHeaders['x-jike-access-token'] || null;
+
+    let response = await fetch(url, {
+      ...options,
+      credentials: 'include',
+      headers: {
+        ...authHeaders,
+        ...baseHeaders
+      }
+    });
+
+    if (response.status !== 401) {
+      return response;
+    }
+
+    // 若刚使用的 Token 已失效，先清除内存缓存中的旧值
+    if (usedToken && ApiService.capturedToken === usedToken) {
+      ApiService.capturedToken = null;
+    }
+
+    // 401 恢复 1：检查页面自身是否刚刚完成了刷新并写入了新 Token
+    let newerToken = ApiService.findStoredToken(false, usedToken);
+    if (!newerToken) {
+      // 主动调用 app_auth_tokens.refresh 刷新 Token
+      newerToken = await ApiService.refreshAccessToken(usedToken);
+    }
+
+    if (newerToken && newerToken !== usedToken) {
+      const retryResp = await fetch(url, {
+        ...options,
+        credentials: 'include',
+        headers: {
+          'x-jike-access-token': newerToken,
+          ...baseHeaders
+        }
+      });
+      if (retryResp.status !== 401) {
+        return retryResp;
+      }
+      response = retryResp;
+    }
+
+    // 401 恢复 2：若同域或 Cookie 可鉴权，不带过期 Token 纯 Cookie 兜底试一次
+    if (usedToken) {
+      const cookieResp = await fetch(url, {
+        ...options,
+        credentials: 'include',
+        headers: baseHeaders
+      });
+      if (cookieResp.ok) {
+        return cookieResp;
+      }
+    }
+
+    return response;
   }
 
   // 获取用户数据
@@ -91,20 +319,12 @@ class ApiService {
         try {
           console.log(`尝试API URL: ${apiUrl}`);
           
-          const response = await fetch(apiUrl, {
+          const response = await this.authedFetch(apiUrl, {
             signal: controller.signal,
             method: 'GET',
-            credentials: 'include',
             headers: {
-              'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
               'Accept': 'application/json, text/plain, */*',
-              'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-              'Origin': 'https://web.okjike.com',
-              'Referer': 'https://web.okjike.com/',
-              'Sec-Fetch-Dest': 'empty',
-              'Sec-Fetch-Mode': 'cors',
-              'Sec-Fetch-Site': 'cross-site',
-              ...authHeaders
+              'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8'
             }
           });
 
@@ -355,16 +575,11 @@ class ApiService {
     
     console.log(`${isCurrentlyFollowing ? '取消关注' : '关注'}用户:`, uid);
     
-    const response = await fetch(apiUrl, {
+    const response = await this.authedFetch(apiUrl, {
       method: 'POST',
-      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
-        'Accept': 'application/json, text/plain, */*',
-        'Origin': 'https://web.okjike.com',
-        'Referer': 'https://web.okjike.com/',
-        'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
-        ...authHeaders
+        'Accept': 'application/json, text/plain, */*'
       },
       body: JSON.stringify({
         username: uid
@@ -406,13 +621,9 @@ class ApiService {
       try {
         console.log('开始获取用户帖子 (REST):', { username, limit });
         
-        const headers = await this.getAuthHeaders();
-
-        const response = await fetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
+        const response = await this.authedFetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
           method: 'POST',
-          credentials: 'include',
           headers: {
-            ...headers,
             'Content-Type': 'application/json',
             'Accept': 'application/json, text/plain, */*'
           },
@@ -479,7 +690,7 @@ class ApiService {
         console.warn('REST API返回格式异常:', data);
         return [];
       } catch (error) {
-        console.error('获取用户帖子时出错 (REST):', error);
+        console.warn('获取用户帖子时出错 (REST):', error.message || error);
         throw error;
       } finally {
         ApiService.inFlightUserPosts.delete(cacheKey);
@@ -510,11 +721,9 @@ class ApiService {
 
       console.log('分页请求参数 (REST):', requestBody);
 
-      const response = await fetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
+      const response = await this.authedFetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
         method: 'POST',
-        credentials: 'include',
         headers: {
-          ...headers,
           'Content-Type': 'application/json'
         },
         body: JSON.stringify(requestBody)
@@ -896,17 +1105,13 @@ class ApiService {
     return '刚刚';
   }
 
-  // 获取帖子评论（兼容 Cookie 认证，错误向上抛出便于重试）
+  // 获取帖子评论（兼容 Cookie 认证与 401 自动重试，错误向上抛出便于重试）
   async fetchPostComments(postId, postType = 'ORIGINAL_POST', limit = 20) {
     console.log('开始获取帖子评论:', { postId, postType, limit });
-    
-    const headers = await this.getAuthHeaders();
 
-    const response = await fetch('https://api.ruguoapp.com/1.0/comments/listPrimary', {
+    const response = await this.authedFetch('https://api.ruguoapp.com/1.0/comments/listPrimary', {
       method: 'POST',
-      credentials: 'include',
       headers: {
-        ...headers,
         'Content-Type': 'application/json',
         'Accept': 'application/json, text/plain, */*'
       },
@@ -958,12 +1163,9 @@ class ApiService {
     console.log(`${isLiked ? '取消点赞' : '点赞'}评论:`, { commentId, targetType });
 
     try {
-        const authHeaders = await this.getAuthHeaders();
-        const response = await fetch(apiUrl, {
+        const response = await this.authedFetch(apiUrl, {
             method: 'POST',
-            credentials: 'include',
             headers: {
-                ...authHeaders,
                 'Content-Type': 'application/json',
             },
             body: JSON.stringify({
@@ -985,18 +1187,88 @@ class ApiService {
         throw error;
     }
   }
+
+  // 分页获取当前登录用户的「我的收藏」
+  async fetchMyCollectionsWithPagination(limit = 20, loadMoreKey = null) {
+    const requestBody = { limit };
+    if (loadMoreKey) {
+      requestBody.loadMoreKey = loadMoreKey;
+    }
+
+    const response = await this.authedFetch('https://api.ruguoapp.com/1.0/collections/list', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json, text/plain, */*'
+      },
+      body: JSON.stringify(requestBody)
+    });
+
+    if (!response.ok) {
+      throw new Error(`获取收藏列表失败: ${response.status}`);
+    }
+
+    const data = await response.json();
+    const rawList = Array.isArray(data?.data) ? data.data : [];
+    const posts = rawList
+      .map((entry) => {
+        const post = entry?.item && entry.item.id ? entry.item : entry;
+        if (!post || !post.id) return null;
+        return {
+          id: post.id,
+          content: post.content || '',
+          pictures: post.pictures || [],
+          createdAt: post.createdAt || post.collectedTime || entry?.collectedTime || new Date().toISOString(),
+          actionTime: post.actionTime || post.createdAt,
+          timeAgo: this.formatTimeAgo(post.createdAt || post.collectedTime),
+          likeCount: post.likeCount || 0,
+          commentCount: post.commentCount || 0,
+          repostCount: post.repostCount || 0,
+          shareCount: post.shareCount || 0,
+          topic: post.topic
+            ? {
+                content: post.topic.content,
+                id: post.topic.id
+              }
+            : null,
+          urlsInText: post.urlsInText || [],
+          linkInfo: post.linkInfo || null,
+          type: post.type || (post.target ? 'REPOST' : 'ORIGINAL_POST'),
+          repostTarget: post.target || null,
+          user: post.user || null
+        };
+      })
+      .filter(Boolean);
+
+    const nextLoadMoreKey = data?.loadMoreKey || null;
+    const hasMore =
+      data?.hasMore !== undefined
+        ? Boolean(data.hasMore)
+        : Boolean(nextLoadMoreKey && posts.length > 0);
+
+    return {
+      posts,
+      hasMore,
+      nextLoadMoreKey
+    };
+  }
 }
 
 // 静态共享状态（所有 ApiService 实例复用拦截到的 Token 与用户帖子缓存）
 ApiService.capturedToken = null;
+ApiService.capturedRefreshToken = null;
+ApiService.inFlightTokenRefresh = null;
 ApiService.userPostsCache = new Map();
 ApiService.inFlightUserPosts = new Map();
 
 if (typeof window !== 'undefined') {
   window.addEventListener('message', (event) => {
     if (event.source !== window || event.origin !== window.location.origin) return;
-    if (event.data?.source === 'jike-plus-interceptor' && event.data?.type === 'AUTH_TOKEN' && event.data.token) {
-      ApiService.capturedToken = event.data.token;
+    if (event.data?.source !== 'jike-plus-interceptor') return;
+    if (event.data.type === 'AUTH_TOKEN' && event.data.token) {
+      ApiService.saveCapturedAccessToken(event.data.token);
+    } else if (event.data.type === 'REFRESH_TOKEN' && event.data.token) {
+      ApiService.saveCapturedRefreshToken(event.data.token);
     }
   });
   try {
