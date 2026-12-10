@@ -505,6 +505,154 @@
     .save-status.warning {
       color: #ffbb33;
     }
+
+    /* 新增：信息流降噪与即友备注管理样式 */
+    .options-textarea {
+      width: 100%;
+      min-height: 92px;
+      margin-top: 10px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      font-family: inherit;
+      font-size: 13px;
+      line-height: 1.5;
+      resize: vertical;
+      outline: none;
+      box-sizing: border-box;
+    }
+    .options-textarea:focus {
+      border-color: #d4a800;
+      box-shadow: 0 0 0 3px rgba(255, 228, 17, 0.25);
+    }
+    .options-select {
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      font-size: 13px;
+      background: #fff;
+      color: #1f2937;
+      outline: none;
+    }
+    .chip-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 10px;
+    }
+    .blocked-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 10px;
+      border-radius: 999px;
+      background: #fef2f2;
+      border: 1px solid #fecaca;
+      color: #991b1b;
+      font-size: 12px;
+      font-weight: 500;
+    }
+    .blocked-chip button {
+      border: none;
+      background: transparent;
+      color: #b91c1c;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      padding: 0 2px;
+    }
+    .remarks-toolbar {
+      display: flex;
+      gap: 10px;
+      margin-bottom: 16px;
+      flex-wrap: wrap;
+    }
+    .remarks-search {
+      flex: 1;
+      min-width: 180px;
+      padding: 9px 12px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      font-size: 13px;
+      outline: none;
+    }
+    .remarks-search:focus {
+      border-color: #d4a800;
+      box-shadow: 0 0 0 3px rgba(255, 228, 17, 0.22);
+    }
+    .remarks-action-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      border: 1px solid #d1d5db;
+      background: #fff;
+      color: #374151;
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+    }
+    .remarks-action-btn:hover {
+      background: #f9fafb;
+      border-color: #d4a800;
+    }
+    .remarks-list {
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .remark-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 12px 14px;
+      border-radius: 10px;
+      border: 1px solid #e5e7eb;
+      background: #fafafa;
+    }
+    .remark-row-main {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      min-width: 0;
+    }
+    .remark-row-top {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .remark-row-name {
+      font-weight: 600;
+      color: #111827;
+      text-decoration: none;
+    }
+    .remark-row-name:hover {
+      text-decoration: underline;
+    }
+    .remark-pill {
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      background: rgba(255, 212, 0, 0.24);
+      color: #8a6400;
+    }
+    .remark-tag {
+      padding: 1px 6px;
+      border-radius: 6px;
+      font-size: 11px;
+      background: #eef2f7;
+      color: #4b5563;
+    }
+    .empty-hint {
+      text-align: center;
+      padding: 28px 16px;
+      color: #9ca3af;
+      font-size: 13px;
+      background: #f9fafb;
+      border-radius: 10px;
+      border: 1px dashed #e5e7eb;
+    }
   </style>
 </head>
 <body>
@@ -517,12 +665,10 @@
     
     <div class="main-content">
       <div class="sidebar">
-        <button class="tab active" data-tab="general">
-          <span class="tab-icon">⚙️</span>通用
-        </button>
-        <button class="tab" data-tab="about">
-          <span class="tab-icon">ℹ️</span>关于
-        </button>
+        <button class="tab active" data-tab="general">通用</button>
+        <button class="tab" data-tab="filter">信息流降噪</button>
+        <button class="tab" data-tab="remarks">即友备注</button>
+        <button class="tab" data-tab="about">关于</button>
       </div>
       
       <div class="content">
@@ -530,7 +676,6 @@
         <div id="general-tab" class="tab-content active">
           <div class="section">
             <div class="section-title">
-              <div class="section-icon">⚙️</div>
               通用设置
             </div>
             
@@ -640,9 +785,94 @@
             
             <!-- 保存按钮 -->
             <div class="save-section">
-              <button id="saveSettings" class="save-button">💾 保存设置</button>
+              <button id="saveSettings" class="save-button">保存设置</button>
               <div id="saveStatus" class="save-status"></div>
             </div>
+          </div>
+        </div>
+
+        <!-- 信息流降噪 -->
+        <div id="filter-tab" class="tab-content">
+          <div class="section">
+            <div class="section-title">
+              信息流降噪规则
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-header">
+                <div class="setting-info">
+                  <div class="setting-title">屏蔽转发，只看原创</div>
+                  <div class="setting-description">
+                    开启后，将在关注与发现信息流中自动过滤转发类动态（个人主页不受影响）。
+                  </div>
+                </div>
+                <div class="setting-control">
+                  <label class="switch">
+                    <input type="checkbox" id="filterHideReposts">
+                    <span class="slider"></span>
+                  </label>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-header">
+                <div class="setting-info">
+                  <div class="setting-title">命中后的展示方式</div>
+                  <div class="setting-description">
+                    推荐使用“折叠为单行提示条”，避免错过重要内容，随时可点开查看。
+                  </div>
+                </div>
+                <div class="setting-control">
+                  <select id="filterDisplayMode" class="options-select">
+                    <option value="collapse">折叠为单行提示条（推荐）</option>
+                    <option value="hide">彻底隐藏</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-title">屏蔽关键词</div>
+              <div class="setting-description">每行输入一个关键词（也支持用 | 分隔或 /正则/i 语法），命中即过滤。</div>
+              <textarea id="filterKeywords" class="options-textarea" placeholder="例如：&#10;推广&#10;抽奖&#10;/内推|招聘/i"></textarea>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-title">屏蔽圈子</div>
+              <div class="setting-description">每行输入一个圈子名称关键字，命中对应圈子的动态将被过滤。</div>
+              <textarea id="filterTopics" class="options-textarea" placeholder="例如：&#10;相亲&#10;求职"></textarea>
+            </div>
+
+            <div class="setting-item">
+              <div class="setting-title">已屏蔽用户</div>
+              <div class="setting-description">在信息流点击任意帖子的剪藏按钮 → “信息流屏蔽此人”即可快速加入，也可在此一键解除屏蔽。</div>
+              <div id="blockedUsersList" class="chip-list"></div>
+            </div>
+
+            <div class="save-section">
+              <button id="saveFilterSettings" class="save-button">保存降噪规则</button>
+              <div id="filterSaveStatus" class="save-status"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 即友备注管理 -->
+        <div id="remarks-tab" class="tab-content">
+          <div class="section">
+            <div class="section-title">
+              即友备注与标签管理
+            </div>
+
+            <div class="remarks-toolbar">
+              <input type="text" id="remarksSearchInput" class="remarks-search" placeholder="搜索昵称、备注或标签...">
+              <button type="button" id="exportRemarksBtn" class="remarks-action-btn">导出 JSON</button>
+              <button type="button" id="importRemarksBtn" class="remarks-action-btn">导入 JSON</button>
+              <input type="file" id="importRemarksFile" accept="application/json" style="display: none;">
+            </div>
+
+            <div id="remarksList" class="remarks-list"></div>
+            <div id="remarksStatus" class="save-status"></div>
           </div>
         </div>
         
@@ -651,7 +881,6 @@
           <!-- 功能介绍 -->
           <div class="section">
             <div class="section-title">
-              <div class="section-icon">🚀</div>
               核心功能
             </div>
             <div class="feature-grid">
@@ -677,7 +906,7 @@
                     <line x1="16" y1="17" x2="8" y2="17"></line>
                     <polyline points="10,9 9,9 8,9"></polyline>
                   </svg>
-                  <div class="feature-title">按需加载帖子 ⭐</div>
+                  <div class="feature-title">按需加载帖子</div>
                 </div>
                 <div class="feature-description">
                   点击精美的渐变紫色按钮，查看用户最近一周动态。支持流畅的加载动画、帖子逐项淡入展示、智能滚动定位等功能。
@@ -740,7 +969,6 @@
           <!-- 使用统计 -->
           <div class="section">
             <div class="section-title">
-              <div class="section-icon">📊</div>
               功能统计
             </div>
             <div class="stats-grid">
@@ -766,7 +994,6 @@
           <!-- 使用指南 -->
           <div class="section">
             <div class="section-title">
-              <div class="section-icon">📖</div>
               使用指南
             </div>
             <ol class="usage-steps">
@@ -802,8 +1029,8 @@
       </div>
       <div class="links">
         <a href="https://web.okjike.com" class="link" target="_blank">即刻官网</a>
-        <a href="https://github.com/xinyoulinxi" class="link" target="_blank">📡 GitHub</a>
-        <a href="https://github.com/xinyoulinxi/jike-extension" class="link" target="_blank">💻 源码仓库</a>
+        <a href="https://github.com/xinyoulinxi" class="link" target="_blank">GitHub</a>
+        <a href="https://github.com/xinyoulinxi/jike-extension" class="link" target="_blank">源码仓库</a>
       </div>
     </div>
   </div>

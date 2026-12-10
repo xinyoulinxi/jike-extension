@@ -16,11 +16,11 @@ function checkCurrentTabStatus() {
       if (currentTab && currentTab.url && currentTab.url.includes('web.okjike.com')) {
         console.log('✅ 在即刻网站');
         statusElement.classList.add('active');
-        statusText.textContent = '✅ 在即刻网站，全功能可用';
+        statusText.textContent = '当前在即刻网站，全功能可用';
       } else {
         console.log('📱 非即刻网站');
         statusElement.classList.remove('active');
-        statusText.textContent = '📱 侧边栏功能可用，用户预览仅限即刻';
+        statusText.textContent = '侧边栏全站可用，增强功能在即刻生效';
       }
     } else {
       console.error('❌ 未找到状态显示元素');
@@ -97,6 +97,9 @@ function openOptions() {
 const DEFAULT_FEATURE_SETTINGS = {
   enableUserPreview: false,
   enableHotComments: true,
+  enablePostClipper: true,
+  enableFeedFilter: true,
+  enableUserRemarks: true,
   enablePostDownload: true
 };
 

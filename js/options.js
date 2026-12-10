@@ -67,7 +67,7 @@ document.addEventListener('DOMContentLoaded', function() {
     const saveButton = document.getElementById('saveSettings');
     if (saveButton) {
       saveButton.disabled = true;
-      saveButton.textContent = '⚠️ 非扩展环境';
+      saveButton.textContent = '非扩展环境';
     }
     
     // 添加提示信息
@@ -83,7 +83,7 @@ document.addEventListener('DOMContentLoaded', function() {
         color: #856404;
         font-size: 14px;
       `;
-      notice.innerHTML = '⚠️ 设置功能仅在Chrome扩展环境中可用';
+      notice.innerHTML = '设置功能仅在 Chrome 扩展环境中可用';
       generalTab.querySelector('.section').insertBefore(notice, generalTab.querySelector('.setting-item'));
     }
   }
@@ -174,7 +174,7 @@ function handleSaveSettings() {
   
   // 禁用保存按钮防重复点击
   saveButton.disabled = true;
-  saveButton.textContent = '⏳ 保存中...';
+  saveButton.textContent = '保存中...';
   
   const postCountRaw = postCountInput.value.trim();
   const maxHotCommentsRaw = maxHotCommentsInput.value.trim();
@@ -258,7 +258,7 @@ function resetSaveButton() {
   const saveButton = document.getElementById('saveSettings');
   if (saveButton) {
     saveButton.disabled = false;
-    saveButton.textContent = '💾 保存设置';
+    saveButton.textContent = '保存设置';
   }
 }
 
@@ -308,4 +308,265 @@ document.addEventListener('DOMContentLoaded', () => {
             }
         });
     });
-}); 
+
+    // 初始化信息流降噪 & 即友备注管理
+    initFeedFilterOptions();
+    initRemarksManager();
+});
+
+// === 信息流降噪规则管理 ===
+let currentFilterConfig = {
+  hideReposts: false,
+  displayMode: 'collapse',
+  keywords: [],
+  topics: [],
+  users: []
+};
+
+function initFeedFilterOptions() {
+  if (!isExtensionContext) return;
+  const hideRepostsEl = document.getElementById('filterHideReposts');
+  const displayModeEl = document.getElementById('filterDisplayMode');
+  const keywordsEl = document.getElementById('filterKeywords');
+  const topicsEl = document.getElementById('filterTopics');
+  const saveBtn = document.getElementById('saveFilterSettings');
+  const statusEl = document.getElementById('filterSaveStatus');
+  if (!hideRepostsEl || !saveBtn) return;
+
+  const setFilterStatus = (msg, type = 'success') => {
+    if (!statusEl) return;
+    statusEl.className = `save-status ${type}`;
+    statusEl.textContent = msg;
+    if (type === 'success') {
+      setTimeout(() => {
+        statusEl.textContent = '';
+        statusEl.className = 'save-status';
+      }, 2500);
+    }
+  };
+
+  const renderBlockedUsers = () => {
+    const listEl = document.getElementById('blockedUsersList');
+    if (!listEl) return;
+    const users = Array.isArray(currentFilterConfig.users) ? currentFilterConfig.users : [];
+    if (users.length === 0) {
+      listEl.innerHTML = '<span style="font-size: 12px; color: #9ca3af;">暂无屏蔽用户</span>';
+      return;
+    }
+    listEl.innerHTML = '';
+    users.forEach((entry, idx) => {
+      const uid = typeof entry === 'string' ? entry : entry.uid;
+      const name = typeof entry === 'string' ? entry : entry.name || uid;
+      const chip = document.createElement('span');
+      chip.className = 'blocked-chip';
+      const label = document.createElement('span');
+      label.textContent = name;
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.title = '取消屏蔽';
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        currentFilterConfig.users.splice(idx, 1);
+        chrome.storage.sync.set({ feedFilterConfig: currentFilterConfig }, () => {
+          renderBlockedUsers();
+          setFilterStatus(`已取消屏蔽 ${name}`);
+        });
+      });
+      chip.appendChild(label);
+      chip.appendChild(removeBtn);
+      listEl.appendChild(chip);
+    });
+  };
+
+  chrome.storage.sync.get({ feedFilterConfig: currentFilterConfig }, (items) => {
+    currentFilterConfig = {
+      ...currentFilterConfig,
+      ...(items.feedFilterConfig || {})
+    };
+    hideRepostsEl.checked = Boolean(currentFilterConfig.hideReposts);
+    if (displayModeEl) displayModeEl.value = currentFilterConfig.displayMode || 'collapse';
+    if (keywordsEl) keywordsEl.value = (currentFilterConfig.keywords || []).join('\n');
+    if (topicsEl) topicsEl.value = (currentFilterConfig.topics || []).join('\n');
+    renderBlockedUsers();
+  });
+
+  saveBtn.addEventListener('click', () => {
+    const parseLines = (raw) => {
+      const result = [];
+      String(raw || '')
+        .split(/\r?\n/)
+        .forEach((line) => {
+          const trimmed = line.trim();
+          if (!trimmed) return;
+          // 保留 /pattern/flags 正则整行不被 | 拆断
+          if (/^\/.+\/[gimsuy]*$/.test(trimmed)) {
+            result.push(trimmed);
+          } else {
+            trimmed
+              .split(/[|｜]+/)
+              .map((s) => s.trim())
+              .filter(Boolean)
+              .forEach((part) => result.push(part));
+          }
+        });
+      return result;
+    };
+
+    currentFilterConfig = {
+      ...currentFilterConfig,
+      hideReposts: hideRepostsEl.checked,
+      displayMode: displayModeEl ? displayModeEl.value : 'collapse',
+      keywords: parseLines(keywordsEl ? keywordsEl.value : ''),
+      topics: parseLines(topicsEl ? topicsEl.value : '')
+    };
+
+    chrome.storage.sync.set({ feedFilterConfig: currentFilterConfig }, () => {
+      if (chrome.runtime.lastError) {
+        setFilterStatus('保存失败: ' + chrome.runtime.lastError.message, 'error');
+      } else {
+        setFilterStatus('降噪规则已保存，已在所有即刻页面生效！', 'success');
+      }
+    });
+  });
+}
+
+// === 即友备注管理 ===
+function initRemarksManager() {
+  if (!isExtensionContext) return;
+  const listEl = document.getElementById('remarksList');
+  const searchEl = document.getElementById('remarksSearchInput');
+  const exportBtn = document.getElementById('exportRemarksBtn');
+  const importBtn = document.getElementById('importRemarksBtn');
+  const importFile = document.getElementById('importRemarksFile');
+  const statusEl = document.getElementById('remarksStatus');
+  if (!listEl) return;
+
+  let allRemarks = {};
+
+  const setRemarkStatus = (msg, type = 'success') => {
+    if (!statusEl) return;
+    statusEl.className = `save-status ${type}`;
+    statusEl.textContent = msg;
+    setTimeout(() => {
+      statusEl.textContent = '';
+      statusEl.className = 'save-status';
+    }, 2500);
+  };
+
+  const renderList = () => {
+    const keyword = (searchEl?.value || '').trim().toLowerCase();
+    const entries = Object.entries(allRemarks)
+      .filter(([uid, info]) => {
+        if (!keyword) return true;
+        const hay = `${uid} ${info.screenName || ''} ${info.remark || ''} ${(info.tags || []).join(' ')}`.toLowerCase();
+        return hay.includes(keyword);
+      })
+      .sort((a, b) => (b[1].updatedAt || 0) - (a[1].updatedAt || 0));
+
+    if (entries.length === 0) {
+      listEl.innerHTML = `<div class="empty-hint">${keyword ? '没有匹配的即友备注' : '还没有添加即友备注。访问任意即友主页、悬浮预览卡片或点击帖子剪藏按钮即可添加。'}</div>`;
+      return;
+    }
+
+    listEl.innerHTML = '';
+    entries.forEach(([uid, info]) => {
+      const row = document.createElement('div');
+      row.className = 'remark-row';
+
+      const main = document.createElement('div');
+      main.className = 'remark-row-main';
+
+      const top = document.createElement('div');
+      top.className = 'remark-row-top';
+
+      const link = document.createElement('a');
+      link.className = 'remark-row-name';
+      link.href = `https://web.okjike.com/u/${encodeURIComponent(uid)}`;
+      link.target = '_blank';
+      link.rel = 'noopener';
+      link.textContent = info.screenName || uid.slice(0, 12);
+      top.appendChild(link);
+
+      if (info.remark) {
+        const pill = document.createElement('span');
+        pill.className = 'remark-pill';
+        pill.textContent = info.remark;
+        top.appendChild(pill);
+      }
+
+      if (Array.isArray(info.tags)) {
+        info.tags.forEach((tag) => {
+          const t = document.createElement('span');
+          t.className = 'remark-tag';
+          t.textContent = `#${tag}`;
+          top.appendChild(t);
+        });
+      }
+
+      main.appendChild(top);
+
+      const delBtn = document.createElement('button');
+      delBtn.type = 'button';
+      delBtn.className = 'remarks-action-btn';
+      delBtn.style.color = '#dc2626';
+      delBtn.textContent = '删除';
+      delBtn.addEventListener('click', () => {
+        delete allRemarks[uid];
+        chrome.storage.sync.set({ userRemarks: allRemarks }, () => {
+          renderList();
+          setRemarkStatus('已删除该条备注');
+        });
+      });
+
+      row.appendChild(main);
+      row.appendChild(delBtn);
+      listEl.appendChild(row);
+    });
+  };
+
+  chrome.storage.sync.get({ userRemarks: {} }, (items) => {
+    allRemarks = items.userRemarks || {};
+    renderList();
+  });
+
+  if (searchEl) {
+    searchEl.addEventListener('input', renderList);
+  }
+
+  if (exportBtn) {
+    exportBtn.addEventListener('click', () => {
+      const blob = new Blob([JSON.stringify(allRemarks, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `jike-plus-remarks-${new Date().toISOString().split('T')[0]}.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+      setRemarkStatus('已导出备注备份 JSON');
+    });
+  }
+
+  if (importBtn && importFile) {
+    importBtn.addEventListener('click', () => importFile.click());
+    importFile.addEventListener('change', async (e) => {
+      const file = e.target.files?.[0];
+      if (!file) return;
+      try {
+        const text = await file.text();
+        const parsed = JSON.parse(text);
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+          throw new Error('JSON 格式不正确');
+        }
+        allRemarks = { ...allRemarks, ...parsed };
+        chrome.storage.sync.set({ userRemarks: allRemarks }, () => {
+          renderList();
+          setRemarkStatus(`已成功导入 ${Object.keys(parsed).length} 条即友备注`);
+        });
+      } catch (err) {
+        setRemarkStatus('导入失败: ' + err.message, 'error');
+      } finally {
+        importFile.value = '';
+      }
+    });
+  }
+} 
