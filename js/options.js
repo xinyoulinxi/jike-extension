@@ -112,6 +112,7 @@ function loadSettings() {
   console.log('开始加载设置...');
   chrome.storage.sync.get({
     postCount: 10,
+    maxHotComments: 5,
     directSidePanel: false,
     showActionBar: true,
     downloadImages: true
@@ -119,6 +120,7 @@ function loadSettings() {
     console.log('设置加载完成:', items);
     
     const postCountInput = document.getElementById('postCount');
+    const maxHotCommentsInput = document.getElementById('maxHotComments');
     const directSidePanelInput = document.getElementById('directSidePanel');
     const showActionBarInput = document.getElementById('showActionBar');
     const downloadImagesInput = document.getElementById('downloadImages');
@@ -126,6 +128,11 @@ function loadSettings() {
     if (postCountInput) {
       postCountInput.value = items.postCount;
       console.log('设置帖子数量:', items.postCount);
+    }
+
+    if (maxHotCommentsInput) {
+      maxHotCommentsInput.value = items.maxHotComments;
+      console.log('设置热评最多展示数量:', items.maxHotComments);
     }
     
     if (directSidePanelInput) {
@@ -153,12 +160,13 @@ function handleSaveSettings() {
   }
   
   const postCountInput = document.getElementById('postCount');
+  const maxHotCommentsInput = document.getElementById('maxHotComments');
   const directSidePanelInput = document.getElementById('directSidePanel');
   const showActionBarInput = document.getElementById('showActionBar');
   const downloadImagesInput = document.getElementById('downloadImages');
   const saveButton = document.getElementById('saveSettings');
   
-  if (!postCountInput || !directSidePanelInput || !showActionBarInput || !downloadImagesInput) {
+  if (!postCountInput || !maxHotCommentsInput || !directSidePanelInput || !showActionBarInput || !downloadImagesInput) {
     console.error('设置输入元素未找到');
     showStatus('输入元素未找到', 'error');
     return;
@@ -169,19 +177,21 @@ function handleSaveSettings() {
   saveButton.textContent = '⏳ 保存中...';
   
   const postCountRaw = postCountInput.value.trim();
+  const maxHotCommentsRaw = maxHotCommentsInput.value.trim();
   const directSidePanel = directSidePanelInput.checked;
   const showActionBar = showActionBarInput.checked;
   const downloadImages = downloadImagesInput.checked;
   
   console.log('准备保存设置:', { 
-    postCountRaw, 
+    postCountRaw,
+    maxHotCommentsRaw,
     directSidePanel,
     showActionBar,
     downloadImages
   });
   
   // 验证帖子数量
-  const postCount = parseInt(postCountRaw);
+  const postCount = parseInt(postCountRaw, 10);
   
   if (!postCountRaw || isNaN(postCount)) {
     showStatus('请输入有效的帖子数量', 'error');
@@ -199,10 +209,30 @@ function handleSaveSettings() {
     });
     return;
   }
+
+  // 验证热评最多展示数量
+  const maxHotComments = parseInt(maxHotCommentsRaw, 10);
+
+  if (!maxHotCommentsRaw || isNaN(maxHotComments)) {
+    showStatus('请输入有效的热评展示数量', 'error');
+    resetSaveButton();
+    return;
+  }
+
+  if (maxHotComments < 1 || maxHotComments > 10) {
+    chrome.storage.sync.get(['maxHotComments'], function(items) {
+      const storedValue = items.maxHotComments || 5;
+      maxHotCommentsInput.value = storedValue;
+      showStatus(`热评最多展示数量必须在1-10之间，已恢复为 ${storedValue}`, 'warning');
+      resetSaveButton();
+    });
+    return;
+  }
   
   // 执行保存
   chrome.storage.sync.set({
     postCount: postCount,
+    maxHotComments: maxHotComments,
     directSidePanel: directSidePanel,
     showActionBar: showActionBar,
     downloadImages: downloadImages
@@ -212,7 +242,7 @@ function handleSaveSettings() {
       showStatus('设置保存失败: ' + chrome.runtime.lastError.message, 'error');
       resetSaveButton();
     } else {
-      console.log('设置保存成功:', { postCount, directSidePanel, showActionBar, downloadImages });
+      console.log('设置保存成功:', { postCount, maxHotComments, directSidePanel, showActionBar, downloadImages });
       showStatus('设置保存成功！', 'success');
       
       // 重置按钮状态
@@ -256,6 +286,7 @@ function showStatus(message, type = 'success') {
 document.addEventListener('DOMContentLoaded', () => {
     const loadCommentsSwitch = document.getElementById('load-comments-switch');
     const statusMessage = document.getElementById('status-message');
+    if (!loadCommentsSwitch || !isExtensionContext) return;
 
     // Load saved settings from chrome.storage
     chrome.storage.local.get(['loadCommentsByDefault'], (result) => {
@@ -267,10 +298,14 @@ document.addEventListener('DOMContentLoaded', () => {
     loadCommentsSwitch.addEventListener('change', () => {
         const value = loadCommentsSwitch.checked;
         chrome.storage.local.set({ loadCommentsByDefault: value }, () => {
-            statusMessage.textContent = '设置已保存。';
-            setTimeout(() => {
-                statusMessage.textContent = '';
-            }, 1500);
+            if (statusMessage) {
+                statusMessage.textContent = '设置已保存。';
+                setTimeout(() => {
+                    statusMessage.textContent = '';
+                }, 1500);
+            } else {
+                showStatus('默认加载评论设置已保存！', 'success');
+            }
         });
     });
 }); 
