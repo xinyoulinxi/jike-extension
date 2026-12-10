@@ -1,0 +1,762 @@
+/* jike plus 增强功能统一样式
+ * 覆盖：个人主页胶囊按钮组、即友备注与标签、信息流降噪折叠条、单帖剪藏菜单与分享卡片图弹窗
+ */
+
+:root {
+  --jp-gold: #ffe411;
+  --jp-gold-deep: #d4a800;
+  --jp-gold-soft: rgba(255, 228, 17, 0.16);
+  --jp-bg: #ffffff;
+  --jp-bg-subtle: #f7f8fa;
+  --jp-border: rgba(15, 23, 42, 0.1);
+  --jp-border-strong: rgba(15, 23, 42, 0.16);
+  --jp-text: #18181b;
+  --jp-text-muted: #64748b;
+  --jp-shadow-sm: 0 2px 8px rgba(15, 23, 42, 0.06);
+  --jp-shadow-md: 0 12px 32px rgba(15, 23, 42, 0.14);
+  --jp-shadow-lg: 0 24px 64px rgba(15, 23, 42, 0.24);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --jp-bg: #1e1f22;
+    --jp-bg-subtle: #27292d;
+    --jp-border: rgba(255, 255, 255, 0.12);
+    --jp-border-strong: rgba(255, 255, 255, 0.22);
+    --jp-text: #f1f5f9;
+    --jp-text-muted: #94a3b8;
+    --jp-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.3);
+    --jp-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+    --jp-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.65);
+  }
+}
+
+html[data-mantine-color-scheme="dark"] {
+  --jp-bg: #1e1f22;
+  --jp-bg-subtle: #27292d;
+  --jp-border: rgba(255, 255, 255, 0.12);
+  --jp-border-strong: rgba(255, 255, 255, 0.22);
+  --jp-text: #f1f5f9;
+  --jp-text-muted: #94a3b8;
+  --jp-shadow-sm: 0 2px 10px rgba(0, 0, 0, 0.3);
+  --jp-shadow-md: 0 12px 32px rgba(0, 0, 0, 0.45);
+  --jp-shadow-lg: 0 24px 64px rgba(0, 0, 0, 0.65);
+}
+
+/* =========================
+ * 1. 个人主页动态信息流顶部工具条（位于 Tab 栏正下方、第一条动态正上方，正常文档流永不遮挡）
+ * ========================= */
+.jike-plus-profile-toolbar {
+  position: relative;
+  z-index: 5;
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin: 14px 0 8px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: rgba(128, 128, 128, 0.08);
+  border: 1px solid rgba(128, 128, 128, 0.2);
+  color: inherit;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+}
+
+.jike-plus-profile-toolbar.is-collection {
+  background: linear-gradient(135deg, rgba(255, 228, 17, 0.14) 0%, rgba(128, 128, 128, 0.08) 100%);
+  border-color: rgba(212, 168, 0, 0.36);
+}
+
+.jike-plus-profile-toolbar-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.jike-plus-profile-toolbar-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: inherit;
+  line-height: 1.35;
+}
+
+.jike-plus-profile-toolbar-desc {
+  font-size: 12px;
+  color: inherit;
+  opacity: 0.65;
+  line-height: 1.35;
+}
+
+.jike-plus-profile-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.jike-plus-pill-btn {
+  position: relative;
+  z-index: 1;
+  pointer-events: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 34px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  border: 1px solid rgba(128, 128, 128, 0.32);
+  background: rgba(128, 128, 128, 0.1);
+  color: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: transform 0.16s ease, border-color 0.16s ease, background-color 0.16s ease, box-shadow 0.16s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+}
+
+.jike-plus-pill-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.jike-plus-pill-btn:hover {
+  transform: translateY(-1px);
+  border-color: var(--jp-gold-deep);
+  background: var(--jp-gold-soft);
+  box-shadow: 0 4px 12px rgba(212, 168, 0, 0.16);
+}
+
+.jike-plus-pill-btn:active {
+  transform: translateY(0);
+}
+
+.jike-plus-pill-btn.is-primary {
+  background: linear-gradient(135deg, #ffe411 0%, #f5c800 100%);
+  border-color: rgba(212, 168, 0, 0.55);
+  color: #18181b;
+  font-weight: 600;
+  box-shadow: 0 3px 10px rgba(245, 200, 0, 0.28);
+}
+
+.jike-plus-pill-btn.is-primary:hover {
+  background: linear-gradient(135deg, #ffeb3b 0%, #ffd000 100%);
+  box-shadow: 0 6px 16px rgba(245, 200, 0, 0.38);
+}
+
+.jike-plus-pill-btn.has-remark {
+  border-color: rgba(212, 168, 0, 0.55);
+  background: var(--jp-gold-soft);
+}
+
+/* 收藏页顶部快捷导出横条 */
+.jike-plus-collection-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 12px 0 8px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(255, 228, 17, 0.14) 0%, var(--jp-bg-subtle) 100%);
+  border: 1px solid rgba(212, 168, 0, 0.28);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+}
+
+.jike-plus-collection-banner-info {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.jike-plus-collection-banner-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--jp-text);
+}
+
+.jike-plus-collection-banner-desc {
+  font-size: 12px;
+  color: var(--jp-text-muted);
+}
+
+/* =========================
+ * 2. 即友备注与标签徽章
+ * ========================= */
+.jike-plus-remark-inline {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 6px;
+  vertical-align: middle;
+  flex-wrap: wrap;
+}
+
+.jike-plus-remark-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 1px 7px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.5;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 0.15s ease, filter 0.15s ease;
+  max-width: 160px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jike-plus-remark-badge:hover {
+  transform: translateY(-1px);
+  filter: brightness(0.96);
+}
+
+.jike-plus-remark-badge.color-gold {
+  background: rgba(255, 212, 0, 0.2);
+  color: #8a6400;
+  border-color: rgba(212, 168, 0, 0.35);
+}
+
+.jike-plus-remark-badge.color-blue {
+  background: rgba(59, 130, 246, 0.14);
+  color: #1d4ed8;
+  border-color: rgba(59, 130, 246, 0.3);
+}
+
+.jike-plus-remark-badge.color-green {
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  border-color: rgba(16, 185, 129, 0.3);
+}
+
+.jike-plus-remark-badge.color-purple {
+  background: rgba(139, 92, 246, 0.14);
+  color: #6d28d9;
+  border-color: rgba(139, 92, 246, 0.3);
+}
+
+.jike-plus-remark-badge.color-coral {
+  background: rgba(244, 63, 94, 0.13);
+  color: #be123c;
+  border-color: rgba(244, 63, 94, 0.28);
+}
+
+@media (prefers-color-scheme: dark) {
+  .jike-plus-remark-badge.color-gold { color: #fde047; }
+  .jike-plus-remark-badge.color-blue { color: #93c5fd; }
+  .jike-plus-remark-badge.color-green { color: #6ee7b7; }
+  .jike-plus-remark-badge.color-purple { color: #c4b5fd; }
+  .jike-plus-remark-badge.color-coral { color: #fda4af; }
+}
+
+.jike-plus-tag-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.5;
+  background: var(--jp-bg-subtle);
+  color: var(--jp-text-muted);
+  border: 1px solid var(--jp-border);
+  cursor: pointer;
+}
+
+.jike-plus-tag-pill:hover {
+  border-color: var(--jp-gold-deep);
+  color: var(--jp-text);
+}
+
+/* 通用精美弹窗容器（备注编辑器 & 分享卡片生成器共用基础） */
+.jike-plus-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100000;
+  background: rgba(15, 23, 42, 0.52);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  animation: jp-fade-in 0.16s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+}
+
+@keyframes jp-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes jp-pop-in {
+  from { opacity: 0; transform: translateY(8px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+.jike-plus-modal {
+  background: var(--jp-bg);
+  color: var(--jp-text);
+  border-radius: 16px;
+  border: 1px solid var(--jp-border);
+  box-shadow: var(--jp-shadow-lg);
+  width: 100%;
+  max-width: 440px;
+  overflow: hidden;
+  animation: jp-pop-in 0.18s ease;
+}
+
+.jike-plus-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--jp-border);
+}
+
+.jike-plus-modal-title {
+  font-size: 16px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.jike-plus-modal-close {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--jp-text-muted);
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.jike-plus-modal-close:hover {
+  background: var(--jp-bg-subtle);
+  color: var(--jp-text);
+}
+
+.jike-plus-modal-body {
+  padding: 18px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.jike-plus-field-label {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--jp-text-muted);
+  margin-bottom: 6px;
+}
+
+.jike-plus-input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-bg-subtle);
+  color: var(--jp-text);
+  font-size: 14px;
+  outline: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.jike-plus-input:focus {
+  border-color: var(--jp-gold-deep);
+  box-shadow: 0 0 0 3px rgba(255, 228, 17, 0.25);
+  background: var(--jp-bg);
+}
+
+.jike-plus-preset-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.jike-plus-preset-tag {
+  padding: 4px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  border: 1px solid var(--jp-border);
+  background: var(--jp-bg-subtle);
+  color: var(--jp-text-muted);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.jike-plus-preset-tag:hover,
+.jike-plus-preset-tag.active {
+  border-color: var(--jp-gold-deep);
+  background: var(--jp-gold-soft);
+  color: var(--jp-text);
+}
+
+.jike-plus-color-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.jike-plus-color-dot {
+  width: 24px;
+  height: 24px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.jike-plus-color-dot:hover {
+  transform: scale(1.1);
+}
+
+.jike-plus-color-dot.active {
+  box-shadow: 0 0 0 2px var(--jp-bg), 0 0 0 4px var(--jp-text);
+}
+
+.jike-plus-color-dot[data-color="gold"] { background: #f5c800; }
+.jike-plus-color-dot[data-color="blue"] { background: #3b82f6; }
+.jike-plus-color-dot[data-color="green"] { background: #10b981; }
+.jike-plus-color-dot[data-color="purple"] { background: #8b5cf6; }
+.jike-plus-color-dot[data-color="coral"] { background: #f43f5e; }
+
+.jike-plus-modal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--jp-border);
+  background: var(--jp-bg-subtle);
+}
+
+.jike-plus-modal-footer-right {
+  display: flex;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.jike-plus-btn {
+  padding: 8px 16px;
+  border-radius: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-bg);
+  color: var(--jp-text);
+  cursor: pointer;
+  transition: all 0.15s ease;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.jike-plus-btn:hover {
+  background: var(--jp-bg-subtle);
+}
+
+.jike-plus-btn.primary {
+  background: linear-gradient(135deg, #ffe411 0%, #f5c800 100%);
+  border-color: rgba(212, 168, 0, 0.55);
+  color: #18181b;
+}
+
+.jike-plus-btn.primary:hover {
+  filter: brightness(1.03);
+  transform: translateY(-1px);
+}
+
+.jike-plus-btn.danger {
+  color: #dc2626;
+  border-color: rgba(220, 38, 38, 0.25);
+}
+
+.jike-plus-btn.danger:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+/* =========================
+ * 3. 信息流降噪折叠条
+ * ========================= */
+.jike-plus-filtered-hidden {
+  display: none !important;
+}
+
+.jike-plus-filtered-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  margin: 6px 0;
+  border-radius: 10px;
+  background: var(--jp-bg-subtle);
+  border: 1px dashed var(--jp-border-strong);
+  color: var(--jp-text-muted);
+  font-size: 12px;
+  cursor: default;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+}
+
+.jike-plus-filtered-bar-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.jike-plus-filtered-bar-btn {
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--jp-border-strong);
+  background: var(--jp-bg);
+  color: var(--jp-text);
+  font-size: 11px;
+  font-weight: 500;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.15s ease;
+}
+
+.jike-plus-filtered-bar-btn:hover {
+  border-color: var(--jp-gold-deep);
+  background: var(--jp-gold-soft);
+}
+
+/* =========================
+ * 4. 单帖操作栏剪藏按钮 + 悬浮菜单
+ * ========================= */
+.jike-plus-clip-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  height: 28px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: none;
+  background: transparent;
+  color: var(--jp-text-muted);
+  font-size: 12px;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.jike-plus-clip-btn:hover {
+  background: var(--jp-gold-soft);
+  color: var(--jp-text);
+}
+
+.jike-plus-clip-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.jike-plus-clip-menu {
+  position: fixed;
+  z-index: 99999;
+  min-width: 176px;
+  padding: 6px;
+  border-radius: 12px;
+  background: var(--jp-bg);
+  border: 1px solid var(--jp-border);
+  box-shadow: var(--jp-shadow-md);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  animation: jp-pop-in 0.14s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+}
+
+.jike-plus-clip-menu-item {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--jp-text);
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.14s ease;
+}
+
+.jike-plus-clip-menu-item:hover {
+  background: var(--jp-bg-subtle);
+}
+
+.jike-plus-clip-menu-item.danger {
+  color: #dc2626;
+}
+
+.jike-plus-clip-menu-item.danger:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+.jike-plus-clip-menu-divider {
+  height: 1px;
+  margin: 4px 6px;
+  background: var(--jp-border);
+}
+
+/* =========================
+ * 5. 精美分享卡片图生成弹窗
+ * ========================= */
+.jike-plus-card-modal {
+  max-width: 860px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+}
+
+.jike-plus-card-studio {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) 260px;
+  gap: 0;
+  min-height: 420px;
+  max-height: calc(90vh - 120px);
+  overflow: hidden;
+}
+
+@media (max-width: 760px) {
+  .jike-plus-card-studio {
+    grid-template-columns: 1fr;
+    overflow-y: auto;
+  }
+}
+
+.jike-plus-card-preview-pane {
+  background: var(--jp-bg-subtle);
+  padding: 20px;
+  overflow-y: auto;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+}
+
+.jike-plus-card-preview-pane canvas {
+  max-width: 100%;
+  height: auto;
+  border-radius: 12px;
+  box-shadow: var(--jp-shadow-md);
+}
+
+.jike-plus-card-controls {
+  padding: 18px 16px;
+  border-left: 1px solid var(--jp-border);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.jike-plus-theme-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.jike-plus-theme-btn {
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1.5px solid var(--jp-border);
+  background: var(--jp-bg-subtle);
+  color: var(--jp-text);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  transition: all 0.15s ease;
+}
+
+.jike-plus-theme-btn:hover {
+  border-color: var(--jp-gold-deep);
+}
+
+.jike-plus-theme-btn.active {
+  border-color: var(--jp-gold-deep);
+  background: var(--jp-gold-soft);
+}
+
+.jike-plus-theme-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  border: 1px solid rgba(0, 0, 0, 0.12);
+}
+
+.jike-plus-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--jp-text);
+  cursor: pointer;
+  padding: 4px 0;
+}
+
+.jike-plus-check-row input {
+  width: 16px;
+  height: 16px;
+  accent-color: #d4a800;
+  cursor: pointer;
+}
+
+/* 优雅全局 Toast */
+.jike-plus-toast {
+  position: fixed;
+  top: 22px;
+  left: 50%;
+  transform: translateX(-50%) translateY(-10px);
+  z-index: 100005;
+  padding: 10px 18px;
+  border-radius: 999px;
+  background: rgba(24, 24, 27, 0.92);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.22);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.2s ease, transform 0.2s ease;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "PingFang SC", sans-serif;
+}
+
+.jike-plus-toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}

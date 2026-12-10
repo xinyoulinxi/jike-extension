@@ -191,7 +191,12 @@ class UIRenderer {
     this.previewCard.appendChild(contentDiv);
     
     // 绑定事件
-    this.bindCardEvents(contentDiv, uid);
+    this.bindCardEvents(contentDiv, uid, userData.name);
+
+    // 同步渲染即友备注徽章
+    if (window.UserRemarks?.instance?.enabled) {
+      window.UserRemarks.instance.applyAllBadges();
+    }
     
     // 验证内容加载后的实际位置
     setTimeout(() => {
@@ -385,8 +390,8 @@ class UIRenderer {
       ${userData.backgroundImage ? `
           </div>
         </div>
-        <div class="preview-actions">
-          <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
+        <div class="preview-actions" style="display: flex; gap: 8px; align-items: center;">
+          <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}" style="flex: 1;">
             <span class="follow-button-icon">
               ${isFollowing ? 
                 `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -400,11 +405,12 @@ class UIRenderer {
             </span>
             <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
           </button>
+          <button class="jike-plus-card-remark-btn" type="button" data-uid="${uid}" title="添加或编辑即友备注" style="height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid rgba(212,168,0,0.45); background: rgba(255,228,17,0.16); color: #7a5900; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;">备注</button>
         </div>
       ` : `
         </div>
-        <div class="preview-actions">
-          <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}">
+        <div class="preview-actions" style="display: flex; gap: 8px; align-items: center;">
+          <button class="follow-button ${isFollowing ? 'unfollow' : 'follow'}" data-uid="${uid}" data-following="${isFollowing}" style="flex: 1;">
             <span class="follow-button-icon">
               ${isFollowing ? 
                 `<svg width="16" height="16" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
@@ -418,6 +424,7 @@ class UIRenderer {
             </span>
             <span class="follow-button-text">${isFollowing ? '已关注' : '关注'}</span>
           </button>
+          <button class="jike-plus-card-remark-btn" type="button" data-uid="${uid}" title="添加或编辑即友备注" style="height: 36px; padding: 0 12px; border-radius: 18px; border: 1px solid rgba(212,168,0,0.45); background: rgba(255,228,17,0.16); color: #7a5900; font-size: 12px; font-weight: 600; cursor: pointer; white-space: nowrap;">备注</button>
         </div>
       `}
     `;
@@ -455,7 +462,7 @@ class UIRenderer {
   generatePostsHTML(posts) {
     return `
       <div class="posts-header">
-        <span class="posts-title">📝 最近动态</span>
+        <span class="posts-title">最近动态</span>
         <span class="posts-week-tip">最近一周</span>
         <span class="posts-count">${posts.length}条</span>
       </div>
@@ -540,7 +547,19 @@ class UIRenderer {
   }
 
   // 绑定卡片事件
-  bindCardEvents(contentDiv, uid) {
+  bindCardEvents(contentDiv, uid, screenName = '') {
+    // 备注按钮事件
+    const remarkBtn = contentDiv.querySelector('.jike-plus-card-remark-btn');
+    if (remarkBtn) {
+      remarkBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        this.hidePreview();
+        if (window.UserRemarks) {
+          UserRemarks.openEditor(uid, screenName);
+        }
+      });
+    }
     // 添加头像点击事件监听（包括占位符）
     const clickableAvatar = contentDiv.querySelector('.clickable-avatar');
     if (clickableAvatar) {
@@ -745,7 +764,7 @@ class UIRenderer {
         button.classList.add('load-posts-success');
         
         // 短暂显示成功状态
-        textElement.innerHTML = '✅ 加载完成';
+        textElement.innerHTML = '加载完成';
         hintElement.textContent = `找到 ${posts.length} 条动态`;
         
         // 显示帖子列表并添加动画
@@ -754,7 +773,7 @@ class UIRenderer {
         this.bindPostEvents(postsContainer);
         
         // 显示成功提示
-        this.showToast(`✨ 加载了 ${posts.length} 条最近动态`);
+        this.showToast(`已加载 ${posts.length} 条最近动态`);
         
       } else {
         // 显示空状态
@@ -765,11 +784,10 @@ class UIRenderer {
         setTimeout(() => {
           postsContainer.innerHTML = `
             <div class="posts-header">
-              <span class="posts-title">📝 最近动态</span>
+              <span class="posts-title">最近动态</span>
               <span class="posts-week-tip">最近一周</span>
             </div>
             <div class="posts-empty">
-              <span class="empty-icon">📝</span>
               <span class="empty-text">最近一周暂无动态</span>
             </div>
           `;
@@ -791,13 +809,12 @@ class UIRenderer {
         
         postsContainer.innerHTML = `
           <div class="posts-header">
-            <span class="posts-title">📝 最近动态</span>
+            <span class="posts-title">最近动态</span>
             <span class="posts-week-tip">最近一周</span>
           </div>
           <div class="posts-error">
-            <span class="error-icon">⚠️</span>
             <span class="error-text">加载失败，点击重试</span>
-            <button class="retry-load-posts" data-uid="${uid}" data-username="${username}">🔄 重试</button>
+            <button class="retry-load-posts" data-uid="${uid}" data-username="${username}">重试</button>
           </div>
         `;
         
@@ -826,7 +843,7 @@ class UIRenderer {
         }, 500);
       }
       
-      this.showToast('❌ 加载帖子失败，请重试');
+      this.showToast('加载帖子失败，请重试');
     }
   }
 }

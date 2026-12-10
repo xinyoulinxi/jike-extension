@@ -228,6 +228,34 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       }
     });
     return true; // 保持消息通道开放
+  } else if (request.action === 'fetchImageAsDataUrl' && request.url) {
+    (async () => {
+      try {
+        const parsed = new URL(request.url);
+        if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+          sendResponse({ success: false, error: 'Unsupported protocol' });
+          return;
+        }
+        const resp = await fetch(request.url);
+        if (!resp.ok) {
+          sendResponse({ success: false, error: `HTTP ${resp.status}` });
+          return;
+        }
+        const contentType = resp.headers.get('content-type') || 'image/jpeg';
+        const buffer = await resp.arrayBuffer();
+        const bytes = new Uint8Array(buffer);
+        let binary = '';
+        const chunkSize = 0x8000;
+        for (let i = 0; i < bytes.length; i += chunkSize) {
+          binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunkSize));
+        }
+        const base64 = btoa(binary);
+        sendResponse({ success: true, dataUrl: `data:${contentType};base64,${base64}` });
+      } catch (error) {
+        sendResponse({ success: false, error: error.message });
+      }
+    })();
+    return true;
   } else if (request.action === 'getSidePanelStatus') {
     console.log('获取侧边栏状态请求');
     // 获取侧边栏状态
