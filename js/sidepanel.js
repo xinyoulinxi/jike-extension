@@ -4,14 +4,24 @@ console.log('jike plus 侧边栏加载完成');
 let currentIframeUrl = 'https://web.okjike.com';
 let enablePostDownload = true;
 
-// 检查是否为个人主页（排除 /u/<uid>/post/<postId> 详情页）
+// 检查是否为个人主页或收藏 Tab（排除 /u/<uid>/post/<postId> 详情页）
 function isUserProfilePage(url) {
   if (!url) return false;
   try {
     const pathname = new URL(url).pathname;
-    return /^\/u\/[^/]+\/?$/.test(pathname);
+    if (/^\/u\/[^/]+\/post\//.test(pathname)) return false;
+    return /^\/u\/[^/]+(\/(gallery|collection|topic))?\/?$/.test(pathname);
   } catch (e) {
     return /\/u\/[^\/\?]+\/?(\?.*)?$/.test(url);
+  }
+}
+
+function isCollectionPage(url) {
+  if (!url) return false;
+  try {
+    return /^\/u\/[^/]+\/collection\/?$/.test(new URL(url).pathname);
+  } catch (e) {
+    return /\/u\/[^\/\?]+\/collection\/?(\?.*)?$/.test(url);
   }
 }
 
@@ -347,6 +357,7 @@ document.addEventListener('DOMContentLoaded', function() {
               iframe.contentWindow.postMessage({
                 type: 'START_DOWNLOAD',
                 username: username,
+                isCollection: isCollectionPage(currentIframeUrl),
                 isInSidePanel: true
               }, 'https://web.okjike.com');
               console.log('已发送下载指令到iframe');

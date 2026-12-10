@@ -7,15 +7,21 @@
 let userPreviewInitialized = false;
 let userPreviewInstance = null;
 let hotCommentsInstance = null;
+let userRemarksInstance = null;
+let feedFilterInstance = null;
+let postClipperInstance = null;
 
 // 下载功能相关变量
 let postDownloader = null;
-let profileDownloadBtn = null;
+let profileActionsGroup = null;
 
 // 功能开关默认配置（全局用户预览默认关闭，仅在热评区生效，避免与即刻原生弹窗重叠）
 const DEFAULT_FEATURE_SETTINGS = {
   enableUserPreview: false,
   enableHotComments: true,
+  enablePostClipper: true,
+  enableFeedFilter: true,
+  enableUserRemarks: true,
   enablePostDownload: true
 };
 let featureSettings = { ...DEFAULT_FEATURE_SETTINGS };
@@ -121,228 +127,252 @@ function disableDownloadFeature() {
   checkAndCleanupDownloadButton(true);
 }
 
-// 检查并注入下载按钮
+// 检查并注入个人主页操作组（导出帖子 / 导出收藏 / 即友备注）
 function checkAndInjectDownloadButton() {
-  if (!featureSettings.enablePostDownload) {
+  if (!featureSettings.enablePostDownload && !featureSettings.enableUserRemarks) {
     checkAndCleanupDownloadButton(true);
     return;
   }
   // 检查是否在side panel中且工具栏可见
   if (window.parent !== window) {
-    // 在iframe中运行，通过消息询问工具栏状态
     try {
-      window.parent.postMessage({
-        type: 'REQUEST_TOOLBAR_STATUS'
-      }, '*');
-      
-      // 等待响应，如果工具栏可见则不注入
+      let resolved = false;
+      let fallbackTimer = null;
+
       const handleToolbarResponse = (event) => {
-        if (event.data.type === 'TOOLBAR_STATUS_RESPONSE') {
+        if (event.data && event.data.type === 'TOOLBAR_STATUS_RESPONSE') {
+          if (resolved) return;
+          resolved = true;
+          if (fallbackTimer) clearTimeout(fallbackTimer);
           window.removeEventListener('message', handleToolbarResponse);
-          
-          if (event.data.isVisible) {
-            console.log('检测到side panel工具栏可见，跳过页面内下载按钮注入');
-            return;
-          } else {
-            // 工具栏不可见，继续注入逻辑
-            proceedWithInjection();
-          }
+          proceedWithInjection(Boolean(event.data.isVisible));
         }
       };
-      
+
       window.addEventListener('message', handleToolbarResponse);
-      
-      // 设置超时，如果没有响应则默认注入
-      setTimeout(() => {
+      window.parent.postMessage(
+        {
+          type: 'REQUEST_TOOLBAR_STATUS'
+        },
+        '*'
+      );
+
+      fallbackTimer = setTimeout(() => {
+        if (resolved) return;
+        resolved = true;
         window.removeEventListener('message', handleToolbarResponse);
-        console.log('未收到工具栏状态响应，默认注入下载按钮');
-        proceedWithInjection();
-      }, 100);
-      
+        proceedWithInjection(false);
+      }, 120);
+
       return;
     } catch (error) {
-      console.log('检查工具栏状态失败，继续注入:', error);
       // 发生错误时继续注入
     }
   }
   
-  // 不在iframe中，直接注入
-  proceedWithInjection();
+  proceedWithInjection(false);
 }
 
-// 执行注入逻辑的函数
-function proceedWithInjection() {
-  if (!featureSettings.enablePostDownload) {
+// 执行个人主页动态流顶部工具条注入
+function proceedWithInjection(hideDownloadInSidePanel = false) {
+  if (!PostDownloader.isUserProfilePage()) {
     checkAndCleanupDownloadButton(true);
     return;
   }
-  // 检查是否在个人页面
-  if (!PostDownloader.isUserProfilePage()) {
-    // 如果不在个人页面，清理所有下载按钮
-    checkAndCleanupDownloadButton();
-    return;
-  }
-  
+
   const username = PostDownloader.getUsernameFromUrl();
-  if (!username) {
-    console.log('无法获取用户名，跳过下载按钮注入');
+  if (!username) return;
+
+  const isCollectionTab = PostDownloader.isCollectionPage();
+  const showDownload = featureSettings.enablePostDownload && !hideDownloadInSidePanel;
+  const showRemark = featureSettings.enableUserRemarks;
+
+  if (!showDownload && !showRemark) {
+    checkAndCleanupDownloadButton(true);
     return;
   }
-  
-  // 检查是否已经存在下载按钮
-  const existingButton = document.querySelector('.profile-download-btn');
-  if (existingButton) {
-    console.log('下载按钮已存在，跳过注入');
-    return;
-  }
-  
-  // 移除已存在的下载按钮（清理可能的残留）
-  if (profileDownloadBtn) {
-    profileDownloadBtn.remove();
-    profileDownloadBtn = null;
-  }
-  
-  console.log('检测到个人页面，用户名:', username, '准备注入下载按钮');
-  injectProfileDownloadButton(username);
+
+  injectProfileToolbar(username, { isCollectionTab, showDownload, showRemark });
 }
 
-// 在个人页面注入下载按钮
-function injectProfileDownloadButton(username) {
-  // 移除旧按钮，防止重复注入
-  if (profileDownloadBtn) {
-    profileDownloadBtn.remove();
-  }
-
-  // 创建下载按钮
-  profileDownloadBtn = document.createElement('button');
-  profileDownloadBtn.className = 'profile-download-btn';
-  profileDownloadBtn.innerHTML = `
-    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" style="width: 16px; height: 16px; margin-right: 6px;">
-      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
-      <polyline points="7,10 12,15 17,10"></polyline>
-      <line x1="12" y1="15" x2="12" y2="3"></line>
-    </svg>
-    下载帖子
-  `;
-  
-  // 添加样式，使其融入即刻UI
-  Object.assign(profileDownloadBtn.style, {
-    display: 'inline-flex',
-    alignItems: 'center',
-    justifyContent: 'center',
-    padding: '8px 14px',
-    fontSize: '14px',
-    fontWeight: '500',
-    borderRadius: '8px',
-    cursor: 'pointer',
-    backgroundColor: '#ffffff',
-    color: '#495057',
-    border: '1px solid #e1e8ed',
-    marginLeft: '12px',
-    transition: 'all 0.2s ease',
-    boxShadow: '0 2px 4px rgba(0, 0, 0, 0.05)',
-    position: 'relative',
-    zIndex: '9999',
-    pointerEvents: 'auto',
-    marginTop: '12px',
-  });
-
-  profileDownloadBtn.onmouseover = () => {
-    profileDownloadBtn.style.backgroundColor = '#f8f9fa';
-    profileDownloadBtn.style.borderColor = '#007bff';
-    profileDownloadBtn.style.color = '#007bff';
-    profileDownloadBtn.style.transform = 'translateY(-1px)';
-    profileDownloadBtn.style.boxShadow = '0 4px 12px rgba(0, 123, 255, 0.15)';
-  };
-  profileDownloadBtn.onmouseout = () => {
-    profileDownloadBtn.style.backgroundColor = '#ffffff';
-    profileDownloadBtn.style.borderColor = '#e1e8ed';
-    profileDownloadBtn.style.color = '#495057';
-    profileDownloadBtn.style.transform = 'translateY(0)';
-    profileDownloadBtn.style.boxShadow = '0 2px 4px rgba(0, 0, 0, 0.05)';
-  };
-  
-  // 添加点击事件
-  profileDownloadBtn.addEventListener('click', () => {
-    console.log('个人页面下载按钮被点击，用户名:', username);
-    postDownloader.showDownloadOptions(username, false);
-  });
-  
-  // 多个可能的注入点选择器，按优先级排序
-  const possibleSelectors = [
-    '[class*="Profile__ActionButtons"]',           // 原选择器
-    '[class*="ActionButtons"]',                    // 简化版
-    '.jk-profile-action-buttons',                  // 可能的class名
-    '[class*="profile-action"]',                   // 包含profile-action的class
-    '[class*="ProfileHeader"] [class*="action"]',  // 头部中的action按钮
-    '[class*="UserProfile"] button',               // 用户资料中的按钮
-    '.jk-button',                                  // 即刻按钮样式
-    'button[class*="follow"]',                     // 关注按钮附近
-    '[class*="follow-button"]'                     // 关注按钮容器
-  ];
-  
-  let anchor = null;
-  let usedSelector = '';
-  
-  // 逐个尝试选择器
-  for (const selector of possibleSelectors) {
-    const elements = document.querySelectorAll(selector);
-    console.log(`尝试选择器 "${selector}": 找到 ${elements.length} 个元素`);
-    
-    if (elements.length > 0) {
-      // 优先选择最后一个元素（通常是操作按钮容器）
-      anchor = elements[elements.length - 1];
-      usedSelector = selector;
-      break;
+// 判断当前个人主页是否为登录用户自己的主页
+function isViewingOwnProfile(username) {
+  const myProfileNav = document.querySelector('a[href^="/u/"] div[title="个人主页"]')?.closest('a[href^="/u/"]');
+  if (myProfileNav) {
+    const match = (myProfileNav.getAttribute('href') || '').match(/\/u\/([^\/\?]+)/);
+    if (match && match[1]) {
+      return match[1] === username;
     }
   }
-  
-  if (anchor) {
-    // 检查是否为按钮容器还是单个按钮
-    if (anchor.tagName === 'BUTTON') {
-      // 如果是按钮，插入到其父容器中
-      anchor.parentNode.insertBefore(profileDownloadBtn, anchor.nextSibling);
-    } else {
-      // 如果是容器，直接添加
-      anchor.appendChild(profileDownloadBtn);
-    }
-    console.log(`✅ 个人页面下载按钮已注入，使用选择器: ${usedSelector}`);
+  const tabTexts = Array.from(document.querySelectorAll('[role="tablist"] [role="tab"], [role="tablist"] a')).map((el) =>
+    (el.textContent || '').trim()
+  );
+  return tabTexts.includes('收藏');
+}
+
+// 在个人主页 Tab 栏正下方、动态信息流最上方注入清爽的导出与备注工具条（正常文档流，永不被遮挡）
+function injectProfileToolbar(username, { isCollectionTab, showDownload, showRemark }) {
+  const isOwn = isViewingOwnProfile(username);
+  const stateSignature = `${username}|${isOwn}|${isCollectionTab}|${showDownload}|${showRemark}`;
+  const existingToolbar = document.querySelector('.jike-plus-profile-toolbar');
+  if (existingToolbar && existingToolbar.dataset.signature === stateSignature) {
+    updateProfileRemarkBtnState(existingToolbar, username);
+    return;
+  }
+
+  // 清理旧工具条与残留按钮
+  document
+    .querySelectorAll('.jike-plus-profile-toolbar, .jike-plus-profile-actions, .jike-plus-collection-banner, .jike-plus-export-btn, .profile-download-btn, .profile-download-fixed-container')
+    .forEach((el) => el.remove());
+  profileActionsGroup = null;
+
+  const tablist = document.querySelector('[role="tablist"]');
+  if (!tablist || !tablist.parentNode) {
+    // 页面 Tab 尚未挂载完成时稍后重试
+    setTimeout(() => {
+      if (PostDownloader.isUserProfilePage() && !document.querySelector('.jike-plus-profile-toolbar')) {
+        proceedWithInjection(false);
+      }
+    }, 500);
+    return;
+  }
+
+  const nameRow = document.querySelector('div[class*="_nameRow_"]');
+  const screenNameText = (
+    nameRow?.querySelector('[class*="_screenName_"]')?.textContent || ''
+  ).trim();
+
+  const toolbar = document.createElement('div');
+  toolbar.className = `jike-plus-profile-toolbar ${isCollectionTab ? 'is-collection' : ''}`;
+  toolbar.dataset.signature = stateSignature;
+  toolbar.dataset.uid = username;
+
+  const infoDiv = document.createElement('div');
+  infoDiv.className = 'jike-plus-profile-toolbar-info';
+  if (isCollectionTab) {
+    infoDiv.innerHTML = `
+      <span class="jike-plus-profile-toolbar-title">我的收藏离线归档</span>
+      <span class="jike-plus-profile-toolbar-desc">支持导出 Markdown / 可检索离线 HTML / 配图 ZIP</span>
+    `;
   } else {
-    // 备用方案：寻找页面中的任何按钮并插入在附近
-    const allButtons = document.querySelectorAll('button');
-    console.log(`备用方案：页面中找到 ${allButtons.length} 个按钮`);
-    
-    // 尝试找到关注相关的按钮
-    const followButton = Array.from(allButtons).find(btn => 
-      btn.textContent.includes('关注') || 
-      btn.textContent.includes('已关注') ||
-      btn.textContent.includes('Follow') ||
-      btn.className.includes('follow')
-    );
-    
-    if (followButton) {
-      followButton.parentNode.insertBefore(profileDownloadBtn, followButton.nextSibling);
-      console.log('✅ 下载按钮已插入到关注按钮附近');
-    } else {
-      // 最后的备用方案：添加到页面顶部的固定位置
-      const fixedContainer = document.createElement('div');
-      fixedContainer.className = 'profile-download-fixed-container';
-      fixedContainer.style.cssText = `
-        position: fixed;
-        top: 12px;
-        right: 20px;
-        z-index: 9999;
-        background: white;
-        border-radius: 8px;
-        box-shadow: 0 2px 8px rgba(0,0,0,0.1);
-        padding: 8px;
+    infoDiv.innerHTML = `
+      <span class="jike-plus-profile-toolbar-title">${isOwn ? '我的动态离线归档' : '主页快捷工具'}</span>
+      <span class="jike-plus-profile-toolbar-desc">支持导出 Markdown / 离线 HTML / 配图 ZIP</span>
+    `;
+  }
+
+  const group = document.createElement('div');
+  group.className = 'jike-plus-profile-actions';
+  group.dataset.uid = username;
+
+  // 1. 他人主页显示「备注」按钮
+  if (showRemark && !isOwn) {
+    const remarkInfo = window.UserRemarks ? UserRemarks.getRemark(username) : null;
+    const hasRemark = Boolean(remarkInfo && (remarkInfo.remark || (remarkInfo.tags && remarkInfo.tags.length > 0)));
+    const remarkBtn = document.createElement('button');
+    remarkBtn.type = 'button';
+    remarkBtn.className = `jike-plus-pill-btn jike-plus-profile-remark-btn ${hasRemark ? 'has-remark' : ''}`;
+    remarkBtn.title = hasRemark ? `已备注：${remarkInfo.remark || remarkInfo.tags.join(' / ')}` : '添加即友备注与标签';
+    remarkBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z"></path>
+        <line x1="7" y1="7" x2="7.01" y2="7"></line>
+      </svg>
+      <span>${hasRemark ? '已备注' : '备注'}</span>
+    `;
+    remarkBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (window.UserRemarks) {
+        UserRemarks.openEditor(username, screenNameText);
+      }
+    });
+    group.appendChild(remarkBtn);
+  }
+
+  // 2. 导出按钮（注意：不再携带旧版 .profile-download-btn 类名，防止被旧版 fixed 样式抽离到页面右上角）
+  if (showDownload) {
+    if (isCollectionTab) {
+      const colBtn = document.createElement('button');
+      colBtn.type = 'button';
+      colBtn.className = 'jike-plus-pill-btn is-primary jike-plus-export-btn';
+      colBtn.title = '导出我的收藏为 Markdown / 交互式离线 HTML / ZIP';
+      colBtn.innerHTML = `
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+          <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"></polygon>
+        </svg>
+        <span>导出我的收藏</span>
       `;
-      fixedContainer.appendChild(profileDownloadBtn);
-      document.body.appendChild(fixedContainer);
-      console.log('⚠️ 使用固定位置显示下载按钮');
+      colBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (!postDownloader) postDownloader = new PostDownloader();
+        postDownloader.showCollectionDownloadOptions(false);
+      });
+      group.appendChild(colBtn);
     }
+
+    const dlBtn = document.createElement('button');
+    dlBtn.type = 'button';
+    dlBtn.className = `jike-plus-pill-btn ${isCollectionTab ? '' : 'is-primary'} jike-plus-export-btn`;
+    dlBtn.title = '批量导出该用户的即刻帖子存档';
+    dlBtn.innerHTML = `
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path>
+        <polyline points="7 10 12 15 17 10"></polyline>
+        <line x1="12" y1="15" x2="12" y2="3"></line>
+      </svg>
+      <span>导出帖子</span>
+    `;
+    dlBtn.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!postDownloader) postDownloader = new PostDownloader();
+      postDownloader.showDownloadOptions(username, false);
+    });
+    group.appendChild(dlBtn);
+  }
+
+  if (group.children.length === 0) return;
+
+  toolbar.appendChild(infoDiv);
+  toolbar.appendChild(group);
+  if (group.children.length === 1) {
+    toolbar.style.cursor = 'pointer';
+  }
+  toolbar.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (group.children.length === 1 && !e.target.closest('button')) {
+      group.firstElementChild.click();
+    }
+  });
+  profileActionsGroup = toolbar;
+
+  // 插在 mantine-Tabs-root 外层的紧邻后方（位于 Tab 栏与动态列表 _root_1v88f_1 之间），避免被 Tabs 组件拦截点击或重渲染清除
+  const tabsRoot = tablist.closest('.mantine-Tabs-root') || tablist;
+  if (tabsRoot.parentNode) {
+    tabsRoot.parentNode.insertBefore(toolbar, tabsRoot.nextSibling);
+  } else {
+    tablist.parentNode.insertBefore(toolbar, tablist.nextSibling);
   }
 }
+
+function updateProfileRemarkBtnState(container, username) {
+  const remarkBtn = container.querySelector('.jike-plus-profile-remark-btn');
+  if (!remarkBtn || !window.UserRemarks) return;
+  const info = UserRemarks.getRemark(username);
+  const hasRemark = Boolean(info && (info.remark || (info.tags && info.tags.length > 0)));
+  remarkBtn.classList.toggle('has-remark', hasRemark);
+  const span = remarkBtn.querySelector('span');
+  if (span) span.textContent = hasRemark ? '已备注' : '备注';
+}
+
+window.addEventListener('jike-plus-remarks-updated', () => {
+  const toolbar = document.querySelector('.jike-plus-profile-toolbar');
+  if (toolbar && toolbar.dataset.uid) {
+    updateProfileRemarkBtnState(toolbar, toolbar.dataset.uid);
+  }
+});
 
 // 监听URL变化
 function observeUrlChange() {
@@ -351,37 +381,21 @@ function observeUrlChange() {
     const url = location.href;
     if (url !== lastUrl) {
       lastUrl = url;
-      console.log('URL变化:', url);
-      
-      // URL变化时，先检查并清理不合适的下载按钮
-      checkAndCleanupDownloadButton();
-      
-      // 多次重试，确保页面完全加载
-      setTimeout(() => checkAndInjectDownloadButton(), 500);
+      checkAndCleanupDownloadButton(true);
+      setTimeout(() => checkAndInjectDownloadButton(), 400);
       setTimeout(() => checkAndInjectDownloadButton(), 1000);
       setTimeout(() => checkAndInjectDownloadButton(), 2000);
     }
   }).observe(document, { subtree: true, childList: true });
 }
 
-// 检查并清理下载按钮
+// 检查并清理下载与个人主页工具条
 function checkAndCleanupDownloadButton(force = false) {
-  // 如果强制清理、功能被关闭或不在个人页面，移除所有下载按钮
-  if (force || !featureSettings.enablePostDownload || !PostDownloader.isUserProfilePage()) {
-    const existingButtons = document.querySelectorAll('.profile-download-btn');
-    existingButtons.forEach(btn => {
-      console.log('移除下载按钮');
-      btn.remove();
-    });
-
-    const fixedContainers = document.querySelectorAll('.profile-download-fixed-container');
-    fixedContainers.forEach(container => container.remove());
-    
-    // 清理全局变量
-    if (profileDownloadBtn) {
-      profileDownloadBtn.remove();
-      profileDownloadBtn = null;
-    }
+  if (force || (!featureSettings.enablePostDownload && !featureSettings.enableUserRemarks) || !PostDownloader.isUserProfilePage()) {
+    document
+      .querySelectorAll('.jike-plus-profile-toolbar, .jike-plus-profile-actions, .jike-plus-collection-banner, .jike-plus-export-btn, .profile-download-btn, .profile-download-fixed-container')
+      .forEach((el) => el.remove());
+    profileActionsGroup = null;
   }
 }
 
@@ -466,10 +480,44 @@ function applyFeatureSettings() {
     disableHotCommentsFeature();
   }
 
+  // 即友备注与标签
+  if (typeof UserRemarks !== 'undefined') {
+    if (!userRemarksInstance) {
+      userRemarksInstance = UserRemarks.getInstance();
+      userRemarksInstance.init(featureSettings.enableUserRemarks);
+    } else {
+      userRemarksInstance.setEnabled(featureSettings.enableUserRemarks);
+    }
+  }
+
+  // 信息流降噪
+  if (typeof FeedFilter !== 'undefined') {
+    if (!feedFilterInstance) {
+      feedFilterInstance = FeedFilter.getInstance();
+      feedFilterInstance.init(featureSettings.enableFeedFilter);
+    } else {
+      feedFilterInstance.setEnabled(featureSettings.enableFeedFilter);
+    }
+  }
+
+  // 单帖剪藏与卡片图
+  if (typeof PostClipper !== 'undefined') {
+    if (!postClipperInstance) {
+      postClipperInstance = new PostClipper();
+      postClipperInstance.init(featureSettings.enablePostClipper);
+    } else {
+      postClipperInstance.setEnabled(featureSettings.enablePostClipper);
+    }
+  }
+
   if (featureSettings.enablePostDownload) {
     initDownloadFeature();
   } else {
     disableDownloadFeature();
+    // 若仍开启备注，他人主页仍保留“备注”按钮
+    if (featureSettings.enableUserRemarks) {
+      checkAndInjectDownloadButton();
+    }
   }
 }
 
@@ -480,6 +528,9 @@ function bootstrapFeatures() {
       featureSettings = {
         enableUserPreview: Boolean(items.enableUserPreview),
         enableHotComments: items.enableHotComments !== false,
+        enablePostClipper: items.enablePostClipper !== false,
+        enableFeedFilter: items.enableFeedFilter !== false,
+        enableUserRemarks: items.enableUserRemarks !== false,
         enablePostDownload: items.enablePostDownload !== false
       };
       console.log('📋 已加载功能开关设置:', featureSettings);
@@ -494,14 +545,12 @@ function bootstrapFeatures() {
         featureSettings.enableUserPreview = Boolean(changes.enableUserPreview.newValue);
         updated = true;
       }
-      if (changes.enableHotComments) {
-        featureSettings.enableHotComments = changes.enableHotComments.newValue !== false;
-        updated = true;
-      }
-      if (changes.enablePostDownload) {
-        featureSettings.enablePostDownload = changes.enablePostDownload.newValue !== false;
-        updated = true;
-      }
+      ['enableHotComments', 'enablePostClipper', 'enableFeedFilter', 'enableUserRemarks', 'enablePostDownload'].forEach((key) => {
+        if (changes[key]) {
+          featureSettings[key] = changes[key].newValue !== false;
+          updated = true;
+        }
+      });
       if (updated) {
         console.log('🔄 功能开关已更新:', featureSettings);
         applyFeatureSettings();
@@ -608,12 +657,11 @@ window.addEventListener('message', function(event) {
           const originalDownloadHTMLFile = postDownloader.downloadHTMLFile.bind(postDownloader);
           
           // 重写下载方法，改为传递数据到side panel
-          postDownloader.downloadAsZip = async function(markdown, htmlContent, username, images, userInfo) {
+          postDownloader.downloadAsZip = async function(markdown, htmlContent, targetUser, images, userInfo) {
             console.log('重写downloadAsZip，传递数据到side panel');
             const now = new Date();
             const dateStr = now.toISOString().split('T')[0];
-            const displayName = userInfo && userInfo.name ? userInfo.name : username;
-            const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+            const { zipFileName } = this.buildArchiveFileNames(targetUser, userInfo, dateStr);
             
             // 转换images的blob为base64，因为blob无法通过postMessage传递
             const imageData = [];
@@ -641,49 +689,51 @@ window.addEventListener('message', function(event) {
                 markdown: markdown,
                 htmlContent: htmlContent,
                 images: imageData,
-                filename: `${safeDisplayName}_即刻帖子存档_${dateStr}.zip`,
+                filename: zipFileName,
                 userInfo: userInfo,
                 stats: this.stats
               }
             }, '*');
           };
           
-          postDownloader.downloadMarkdownFile = function(markdown, username, userInfo) {
+          postDownloader.downloadMarkdownFile = function(markdown, targetUser, userInfo) {
             console.log('重写downloadMarkdownFile，传递数据到side panel');
             const now = new Date();
             const dateStr = now.toISOString().split('T')[0];
-            const displayName = userInfo && userInfo.name ? userInfo.name : username;
-            const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+            const { markdownFileName } = this.buildArchiveFileNames(targetUser, userInfo, dateStr);
             
             window.parent.postMessage({
               type: 'DOWNLOAD_DATA',
               data: {
                 type: 'markdown',
                 content: markdown,
-                filename: `${safeDisplayName}_即刻帖子_${dateStr}.md`
+                filename: markdownFileName
               }
             }, '*');
           };
           
-          postDownloader.downloadHTMLFile = function(htmlContent, username, userInfo) {
+          postDownloader.downloadHTMLFile = function(htmlContent, targetUser, userInfo) {
             console.log('重写downloadHTMLFile，传递数据到side panel');
             const now = new Date();
             const dateStr = now.toISOString().split('T')[0];
-            const displayName = userInfo && userInfo.name ? userInfo.name : username;
-            const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+            const { htmlFileName } = this.buildArchiveFileNames(targetUser, userInfo, dateStr);
             
             window.parent.postMessage({
               type: 'DOWNLOAD_DATA',
               data: {
                 type: 'html',
                 content: htmlContent,
-                filename: `${safeDisplayName}_即刻帖子_${dateStr}.html`
+                filename: htmlFileName
               }
             }, '*');
           };
         }
         
-        postDownloader.showDownloadOptions(username, isInSidePanel);
+        if (event.data.isCollection || PostDownloader.isCollectionPage()) {
+          postDownloader.showCollectionDownloadOptions(isInSidePanel);
+        } else {
+          postDownloader.showDownloadOptions(username, isInSidePanel);
+        }
       } catch (error) {
         console.error('iframe内下载执行失败:', error);
         // 向side panel报告错误

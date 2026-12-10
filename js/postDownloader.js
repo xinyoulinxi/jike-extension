@@ -44,8 +44,8 @@ class SimpleZip {
       view.setUint32(0, 0x04034b50, true);
       // Version needed to extract
       view.setUint16(4, 20, true);
-      // General purpose bit flag
-      view.setUint16(6, 0, true);
+      // General purpose bit flag (Bit 11 / 0x0800 = UTF-8 filename encoding, 防止 Windows 解压中文文件名乱码)
+      view.setUint16(6, 0x0800, true);
       // Compression method (0 = no compression)
       view.setUint16(8, 0, true);
       // Last mod file time
@@ -96,8 +96,8 @@ class SimpleZip {
       view.setUint16(4, 20, true);
       // Version needed to extract
       view.setUint16(6, 20, true);
-      // General purpose bit flag
-      view.setUint16(8, 0, true);
+      // General purpose bit flag (Bit 11 / 0x0800 = UTF-8 filename encoding)
+      view.setUint16(8, 0x0800, true);
       // Compression method
       view.setUint16(10, 0, true);
       // Last mod file time
@@ -335,40 +335,38 @@ class PostDownloader {
 
   // 加载下载设置
   async loadSettings() {
-    return new Promise((resolve, reject) => {
-      console.log('🔧 开始获取Chrome存储设置');
-      
-      // 添加超时机制
-      const timeout = setTimeout(() => {
-        console.warn('⏰ Chrome存储访问超时，使用默认设置');
+    return new Promise((resolve) => {
+      if (typeof chrome === 'undefined' || !chrome.runtime?.id || !chrome.storage?.sync) {
         this.downloadSettings.downloadImages = true;
         this.downloadSettings.generateHTML = true;
         resolve();
-      }, 2000);
-      
+        return;
+      }
+
+      // 添加超时机制
+      const timeout = setTimeout(() => {
+        this.downloadSettings.downloadImages = true;
+        this.downloadSettings.generateHTML = true;
+        resolve();
+      }, 1500);
+
       try {
         chrome.storage.sync.get(['downloadImages', 'generateHTML'], (result) => {
           clearTimeout(timeout);
-          
-          if (chrome.runtime.lastError) {
-            console.error('❌ Chrome存储访问错误:', chrome.runtime.lastError);
-            // 使用默认设置
+
+          if (chrome.runtime?.lastError) {
             this.downloadSettings.downloadImages = true;
             this.downloadSettings.generateHTML = true;
             resolve();
             return;
           }
-          
-        this.downloadSettings.downloadImages = result.downloadImages !== false;
-        this.downloadSettings.generateHTML = result.generateHTML !== false;
-        
-          console.log('✅ 下载设置已加载:', this.downloadSettings);
-        resolve();
+
+          this.downloadSettings.downloadImages = result?.downloadImages !== false;
+          this.downloadSettings.generateHTML = result?.generateHTML !== false;
+          resolve();
         });
       } catch (error) {
         clearTimeout(timeout);
-        console.error('❌ Chrome存储API调用失败:', error);
-        // 使用默认设置
         this.downloadSettings.downloadImages = true;
         this.downloadSettings.generateHTML = true;
         resolve();
@@ -398,7 +396,7 @@ class PostDownloader {
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 10001;
+        z-index: 100005;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       `;
 
@@ -483,6 +481,68 @@ class PostDownloader {
         okBtn.style.backgroundColor = '#007bff';
       });
     });
+  }
+
+  // 显示“导出我的收藏”选项弹窗
+  showCollectionDownloadOptions(isInSidePanel = false) {
+    if (this.isDownloading) {
+      this.showAlertDialog('正在下载中，请稍候...', '提示');
+      return;
+    }
+
+    this.loadSettings()
+      .catch(() => {})
+      .finally(() => {
+        this.createCollectionDownloadModal(isInSidePanel);
+      });
+  }
+
+  // 创建“导出我的收藏”弹窗
+  createCollectionDownloadModal(isInSidePanel = false) {
+    const existingModal = document.querySelector('.download-modal');
+    if (existingModal) existingModal.remove();
+
+    const modal = document.createElement('div');
+    modal.className = 'download-modal';
+    modal.innerHTML = `
+      <div class="download-modal-content">
+        <div class="download-modal-header">
+          <h3>导出我的即刻收藏</h3>
+          <button class="download-modal-close">&times;</button>
+        </div>
+        <div class="download-modal-body">
+          <p>请选择导出收藏数量：</p>
+          <div class="download-options">
+            <button class="download-option-btn" data-count="20">最近 20 条</button>
+            <button class="download-option-btn" data-count="50">最近 50 条</button>
+            <button class="download-option-btn" data-count="all">全部收藏</button>
+          </div>
+          <div class="download-settings">
+            <label class="download-setting-item">
+              <input type="checkbox" id="downloadImagesCheck" ${this.downloadSettings.downloadImages ? 'checked' : ''}>
+              <span>下载图片并打包为ZIP</span>
+            </label>
+            <label class="download-setting-item">
+              <input type="checkbox" id="generateHTMLCheck" ${this.downloadSettings.generateHTML ? 'checked' : ''}>
+              <span>同时生成交互式离线HTML（支持搜索与筛选）</span>
+            </label>
+          </div>
+          <div class="download-note" style="margin-top: 15px; padding: 10px; background: #f8f9fa; border-radius: 4px; font-size: 12px; color: #666;">
+            提示：导出后可在离线 HTML 中按关键字、圈子、年份和图片相册检索所有收藏
+          </div>
+        </div>
+        <div class="download-progress" style="display: none;">
+          <div class="progress-bar">
+            <div class="progress-fill"></div>
+          </div>
+          <div class="progress-text">准备导出收藏...</div>
+          <div class="stats-preview" style="margin-top: 10px; font-size: 12px; color: #666;"></div>
+        </div>
+      </div>
+    `;
+
+    document.body.appendChild(modal);
+    this.bindModalEvents(modal, '__collections__', { isCollection: true, isInSidePanel });
   }
 
   // 显示下载选项弹窗
@@ -590,7 +650,7 @@ class PostDownloader {
         display: flex;
         align-items: center;
         justify-content: center;
-        z-index: 10001;
+        z-index: 100005;
         font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
       `;
 
@@ -703,7 +763,7 @@ class PostDownloader {
   }
 
   // 绑定弹窗事件
-  bindModalEvents(modal, username) {
+  bindModalEvents(modal, username, extra = {}) {
     const closeBtn = modal.querySelector('.download-modal-close');
     const optionBtns = modal.querySelectorAll('.download-option-btn');
     const downloadImagesCheck = modal.querySelector('#downloadImagesCheck');
@@ -779,9 +839,144 @@ class PostDownloader {
         });
         
         console.log('开始下载，设置:', this.downloadSettings);
-        await this.startDownload(username, count, modal);
+        if (extra.isCollection) {
+          await this.startCollectionDownload(count, modal);
+        } else {
+          await this.startDownload(username, count, modal);
+        }
       });
     });
+  }
+
+  // 导出我的收藏主流程（复用图片下载、Markdown/HTML 生成与 ZIP 打包引擎）
+  async startCollectionDownload(count, modal) {
+    this.resetDownloadState();
+    const downloadId = this.generateDownloadId();
+    this.currentDownloadId = downloadId;
+    this.isDownloading = true;
+    this.downloadCancelled = false;
+    this.resetStats();
+
+    const progressDiv = modal.querySelector('.download-progress');
+    const progressFill = modal.querySelector('.progress-fill');
+    const progressText = modal.querySelector('.progress-text');
+    const modalBody = modal.querySelector('.download-modal-body');
+
+    if (modalBody) modalBody.style.display = 'none';
+    progressDiv.style.display = 'block';
+
+    this.progressCallback = (progress, text) => {
+      if (!this.isDownloadCancelled(downloadId)) {
+        progressFill.style.width = `${progress}%`;
+        progressText.textContent = text;
+      }
+    };
+
+    try {
+      this.progressCallback(10, '正在获取我的收藏列表...');
+      const maxLimit = count === 'all' ? Infinity : parseInt(count, 10) || 20;
+      const posts = await this.downloadCollections(maxLimit, downloadId);
+
+      if (this.isDownloadCancelled(downloadId)) return;
+      if (posts.length === 0) {
+        throw new Error('未获取到任何收藏帖子，请确认已登录且收藏夹不为空');
+      }
+
+      this.updateStats(posts);
+
+      const userInfo = {
+        name: '我的即刻收藏',
+        bio: '通过 jike plus 导出的个人收藏离线归档，支持关键字搜索、圈子筛选与离线相册浏览。',
+        stats: { 收藏条数: String(posts.length) },
+        location: []
+      };
+      const archiveKey = 'my_collections';
+
+      let downloadedImages = [];
+      if (this.downloadSettings.downloadImages) {
+        this.progressCallback(40, '正在下载收藏配图...');
+        downloadedImages = await this.processImages(posts, downloadId);
+      }
+      if (this.isDownloadCancelled(downloadId)) return;
+
+      this.progressCallback(72, '生成 Markdown 收藏文档...');
+      const markdown = await this.generateMarkdown(userInfo, posts, archiveKey);
+
+      let htmlContent = '';
+      if (this.downloadSettings.generateHTML) {
+        this.progressCallback(82, '生成交互式 HTML 收藏归档...');
+        htmlContent = await this.generateHTML(userInfo, posts, archiveKey);
+      }
+      if (this.isDownloadCancelled(downloadId)) return;
+
+      this.progressCallback(92, '正在打包下载...');
+      if (this.downloadSettings.downloadImages && downloadedImages.length > 0) {
+        await this.downloadAsZip(markdown, htmlContent, archiveKey, downloadedImages, userInfo);
+      } else {
+        this.downloadMarkdownFile(markdown, archiveKey, userInfo);
+        if (htmlContent && this.downloadSettings.generateHTML) {
+          this.downloadHTMLFile(htmlContent, archiveKey, userInfo);
+        }
+      }
+      if (this.isDownloadCancelled(downloadId)) return;
+
+      this.progressCallback(100, '收藏导出完成！');
+      this.safeSetTimeout(() => {
+        if (!this.isDownloadCancelled(downloadId)) {
+          this.showCompletionStats(modal);
+        }
+      }, 1000, downloadId);
+    } catch (error) {
+      if (this.isDownloadCancelled(downloadId)) return;
+      console.error('导出收藏失败:', error);
+      this.resetDownloadState();
+      progressText.innerHTML = `
+        <div style="color: #ff4444; text-align: center;">
+          <div style="font-weight: bold; margin-bottom: 8px;">导出收藏失败</div>
+          <div style="font-size: 14px; margin-bottom: 10px;">${error.message}</div>
+        </div>
+      `;
+    }
+  }
+
+  async downloadCollections(maxLimit, downloadId) {
+    const allPosts = [];
+    let loadMoreKey = null;
+    let hasMore = true;
+    let iteration = 0;
+    const pageSize = 20;
+
+    while (hasMore && allPosts.length < maxLimit && iteration < 100) {
+      if (this.isDownloadCancelled(downloadId)) return allPosts;
+      this.progressCallback(
+        Math.min(38, 12 + iteration * 2),
+        `正在拉取收藏第 ${iteration + 1} 批（已获取 ${allPosts.length} 条）...`
+      );
+
+      const batchLimit = Math.min(pageSize, maxLimit - allPosts.length);
+      const result = await this.apiService.fetchMyCollectionsWithPagination(batchLimit, loadMoreKey);
+      if (this.isDownloadCancelled(downloadId)) return allPosts;
+
+      if (!result.posts || result.posts.length === 0) {
+        break;
+      }
+
+      const fresh = result.posts.filter((p) => !allPosts.some((e) => e.id === p.id));
+      if (fresh.length === 0) break;
+
+      allPosts.push(...fresh);
+      this.updateStatsPreview(allPosts);
+
+      hasMore = result.hasMore && Boolean(result.nextLoadMoreKey);
+      loadMoreKey = result.nextLoadMoreKey;
+      iteration++;
+
+      if (hasMore && allPosts.length < maxLimit) {
+        await new Promise((r) => setTimeout(r, 500));
+      }
+    }
+
+    return allPosts.slice(0, maxLimit);
   }
 
   // 开始下载
@@ -1251,6 +1446,20 @@ class PostDownloader {
     return await response.blob();
   }
 
+  // 生成统一的导出文件基础名（避免“我的即刻收藏_即刻帖子”重复）
+  buildArchiveFileNames(username, userInfo, dateStr) {
+    const displayName = userInfo && userInfo.name ? userInfo.name : username;
+    const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+    const isCollection = username === 'my_collections';
+    const base = isCollection ? `${safeDisplayName}_${dateStr}` : `${safeDisplayName}_即刻帖子_${dateStr}`;
+    const zipName = isCollection ? `${safeDisplayName}存档_${dateStr}.zip` : `${safeDisplayName}_即刻帖子存档_${dateStr}.zip`;
+    return {
+      markdownFileName: `${base}.md`,
+      htmlFileName: `${base}.html`,
+      zipFileName: zipName
+    };
+  }
+
   // 下载为ZIP包（支持HTML）
   async downloadAsZip(markdown, htmlContent, username, images, userInfo) {
     this.progressCallback(95, '创建ZIP文件...');
@@ -1258,18 +1467,13 @@ class PostDownloader {
     const zip = new SimpleZip();
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
-    
-    // 获取显示名称
-    const displayName = userInfo && userInfo.name ? userInfo.name : username;
-    const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
+    const { markdownFileName, htmlFileName, zipFileName } = this.buildArchiveFileNames(username, userInfo, dateStr);
     
     // 添加markdown文件
-    const markdownFileName = `${safeDisplayName}_即刻帖子_${dateStr}.md`;
     zip.file(markdownFileName, markdown);
     
     // 添加HTML文件（如果有）
     if (htmlContent && this.downloadSettings.generateHTML) {
-      const htmlFileName = `${safeDisplayName}_即刻帖子_${dateStr}.html`;
       zip.file(htmlFileName, htmlContent);
     }
     
@@ -1292,7 +1496,7 @@ class PostDownloader {
     const zipBlob = await zip.generateAsync({ type: 'blob' });
     
     // 下载ZIP文件
-    const fileName = `${safeDisplayName}_即刻帖子存档_${dateStr}.zip`;
+    const fileName = zipFileName;
     const url = URL.createObjectURL(zipBlob);
     
     const a = document.createElement('a');
@@ -1374,7 +1578,8 @@ class PostDownloader {
     markdown += `## 📝 帖子内容\n\n`;
 
     posts.forEach((post, index) => {
-      markdown += `### ${index + 1}. ${this.formatDate(post.createdAt)}\n\n`;
+      const authorSuffix = post.user?.screenName ? ` · 作者：${post.user.screenName}` : '';
+      markdown += `### ${index + 1}. ${this.formatDate(post.createdAt)}${authorSuffix}\n\n`;
       
       // 帖子类型和统计信息表格
       const postType = post.type === 'REPOST' ? '🔄 转发' : '📝 原创';
@@ -3103,7 +3308,7 @@ class PostDownloader {
                      data-year="${year}"
                      data-year-month="${yearMonth}">
                     <div class="post-header">
-                        <h3>${index + 1}. ${this.formatDate(post.createdAt)}</h3>
+                        <h3>${index + 1}. ${this.formatDate(post.createdAt)}${post.user?.screenName ? ` <span style="font-size: 13px; font-weight: 500; color: #666;">· ${post.user.screenName}</span>` : ''}</h3>
                             <div class="post-badges">
                                 <span class="type-badge">
                                     ${post.type === 'REPOST' ? '转发' : '原创'}
@@ -4234,12 +4439,7 @@ class PostDownloader {
   downloadHTMLFile(htmlContent, username, userInfo) {
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
-    
-    // 获取显示名称
-    const displayName = userInfo && userInfo.name ? userInfo.name : username;
-    const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
-    
-    const fileName = `${safeDisplayName}_即刻帖子_${dateStr}.html`;
+    const { htmlFileName: fileName } = this.buildArchiveFileNames(username, userInfo, dateStr);
 
     const blob = new Blob([htmlContent], { type: 'text/html;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -4259,12 +4459,7 @@ class PostDownloader {
   downloadMarkdownFile(markdown, username, userInfo) {
     const now = new Date();
     const dateStr = now.toISOString().split('T')[0];
-    
-    // 获取显示名称
-    const displayName = userInfo && userInfo.name ? userInfo.name : username;
-    const safeDisplayName = displayName.replace(/[^\w\u4e00-\u9fa5]/g, '_');
-    
-    const fileName = `${safeDisplayName}_即刻帖子_${dateStr}.md`;
+    const { markdownFileName: fileName } = this.buildArchiveFileNames(username, userInfo, dateStr);
 
     // 创建并下载markdown文件
     const blob = new Blob([markdown], { type: 'text/markdown;charset=utf-8' });
@@ -4281,9 +4476,16 @@ class PostDownloader {
     console.log(`Markdown文件下载完成: ${fileName}`);
   }
 
-  // 检测当前是否在个人主页（排除 /u/<uid>/post/<postId> 等详情页）
+  // 检测当前是否在个人主页（支持 /u/<uid> 及其动态/相册/收藏/圈子 Tab，排除帖子详情页）
   static isUserProfilePage() {
-    return /^\/u\/[^/]+\/?$/.test(window.location.pathname || '');
+    const pathname = window.location.pathname || '';
+    if (/^\/u\/[^/]+\/post\//.test(pathname)) return false;
+    return /^\/u\/[^/]+(\/(gallery|collection|topic))?\/?$/.test(pathname);
+  }
+
+  // 检测当前是否在个人主页的“我的收藏” Tab
+  static isCollectionPage() {
+    return /^\/u\/[^/]+\/collection\/?$/.test(window.location.pathname || '');
   }
 
   // 从URL获取用户名

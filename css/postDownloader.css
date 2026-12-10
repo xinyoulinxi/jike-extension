@@ -11,7 +11,7 @@
   display: flex;
   justify-content: center;
   align-items: center;
-  z-index: 10000;
+  z-index: 100002;
   backdrop-filter: blur(4px);
 }
 
@@ -202,40 +202,6 @@
   transform: scale(1.1);
 }
 
-/* 个人页面下载按钮 */
-.profile-download-btn {
-  position: fixed;
-  top: 12px;
-  right: 20px;
-  z-index: 1000;
-  background: #ffffff;
-  color: #495057;
-  border: 1px solid #e1e8ed;
-  border-radius: 8px;
-  padding: 10px 16px;
-  font-size: 14px;
-  font-weight: 500;
-  cursor: pointer;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
-  transition: all 0.2s ease;
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.profile-download-btn:hover {
-  background: #f8f9fa;
-  border-color: #007bff;
-  color: #007bff;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(0, 123, 255, 0.15);
-}
-
-.profile-download-btn svg {
-  width: 16px;
-  height: 16px;
-}
-
 /* 暗色模式支持 */
 @media (prefers-color-scheme: dark) {
   .download-modal-content {
@@ -298,11 +264,4 @@
     padding: 14px 20px;
     font-size: 15px;
   }
-  
-  .profile-download-btn {
-    top: 12px;
-    right: 10px;
-    padding: 10px 16px;
-    font-size: 13px;
-  }
-} 
+}

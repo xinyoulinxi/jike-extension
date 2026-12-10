@@ -13,7 +13,9 @@
   ],
   "host_permissions": [
     "https://web.okjike.com/*",
-    "https://api.ruguoapp.com/*"
+    "https://*.okjike.com/*",
+    "https://api.ruguoapp.com/*",
+    "https://*.ruguoapp.com/*"
   ],
   "content_scripts": [
     {
@@ -31,10 +33,13 @@
         "js/uiRenderer.js",
         "js/userPreview.js",
         "js/hotComments.js",
+        "js/userRemarks.js",
+        "js/feedFilter.js",
+        "js/postClipper.js",
         "js/postDownloader.js",
         "js/content.js"
       ],
-      "css": ["css/userPreview.css", "css/hotComments.css", "css/postDownloader.css"],
+      "css": ["css/userPreview.css", "css/hotComments.css", "css/postDownloader.css", "css/enhancements.css"],
       "run_at": "document_end",
       "all_frames": true
     }
