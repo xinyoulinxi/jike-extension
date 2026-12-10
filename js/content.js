@@ -205,6 +205,10 @@ function injectProfileDownloadButton(username) {
     marginLeft: '12px',
     transition: 'all 0.2s ease',
     boxShadow: '0 2px 4px rgba(0, 0, 0, 0.05)',
+    position: 'relative',
+    zIndex: '9999',
+    pointerEvents: 'auto',
+    marginTop: '12px',
   });
 
   profileDownloadBtn.onmouseover = () => {

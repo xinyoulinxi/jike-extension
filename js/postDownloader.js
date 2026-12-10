@@ -1472,7 +1472,7 @@ class PostDownloader {
     markdown += `- **API类型**: REST\n`;
     markdown += `- **包含图片**: ${this.downloadSettings.downloadImages ? '是' : '否'}\n`;
     markdown += `\n---\n\n`;
-    markdown += `*本文档由 [jike plus](https://github.com/xinyoulinxi/jike_client) 自动生成*\n`;
+    markdown += `*本文档由 [jike plus](https://github.com/xinyoulinxi/jike-extension) 自动生成*\n`;
 
     return markdown;
   }
