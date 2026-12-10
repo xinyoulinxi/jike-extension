@@ -418,7 +418,9 @@
   min-height: 60px;
 }
 
-/* 确保在即刻页面中的样式优先级 */
-.jk-7fx8pr .hot-comments-container {
+/* 确保在即刻页面中的样式优先级（兼容新旧版卡片） */
+.jk-7fx8pr .hot-comments-container,
+[class*="_root_"] .hot-comments-container {
   margin-top: 12px !important;
+  cursor: default;
 } 

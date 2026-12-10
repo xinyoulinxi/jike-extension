@@ -9,34 +9,53 @@ class ApiService {
     this.currentRequest = null;
   }
 
-  // 获取认证头信息
+  // 从 document.cookie 读取指定键
+  static getCookieValue(name) {
+    try {
+      if (typeof document === 'undefined' || !document.cookie) return null;
+      const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = document.cookie.match(new RegExp(`(?:^|;\\s*)${escaped}=([^;]*)`));
+      return match ? decodeURIComponent(match[1]) : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  // 获取认证头信息（支持拦截到的 Token、localStorage 与 Cookie 兜底）
   async getAuthHeaders() {
     try {
-      console.log('=== 开始获取认证信息 ===');
-      
       const authHeaders = {};
-      
-      // 检查localStorage
-      console.log('检查localStorage...');
-      const localStorageKeys = [
-        'JK_ACCESS_TOKEN',
-        'JK_REFRESH_TOKEN',
-        'access_token',
-        'token',
-        'auth_token'
-      ];
-      
-      for (const key of localStorageKeys) {
-        const token = localStorage.getItem(key);
-        if (token) {
-          console.log(`从localStorage找到token: ${key} = ${token.substring(0, 20)}...`);
-          authHeaders['Authorization'] = `Bearer ${token}`;
-          authHeaders['X-Jike-Access-Token'] = token;
-          break;
+      let token = ApiService.capturedToken || null;
+
+      if (!token && typeof localStorage !== 'undefined') {
+        const localStorageKeys = [
+          'JK_ACCESS_TOKEN',
+          'x-jike-access-token',
+          'access_token',
+          'token',
+          'auth_token'
+        ];
+        for (const key of localStorageKeys) {
+          const val = localStorage.getItem(key);
+          if (val) {
+            token = val;
+            break;
+          }
         }
       }
-      
-      console.log('=== 最终认证头信息 ===', authHeaders);
+
+      if (!token) {
+        token =
+          ApiService.getCookieValue('x-jike-access-token') ||
+          ApiService.getCookieValue('JK_ACCESS_TOKEN') ||
+          null;
+      }
+
+      if (token) {
+        authHeaders['Authorization'] = `Bearer ${token}`;
+        authHeaders['X-Jike-Access-Token'] = token;
+      }
+
       return authHeaders;
     } catch (error) {
       console.error('获取认证信息失败:', error);
@@ -60,11 +79,12 @@ class ApiService {
       const authHeaders = await this.getAuthHeaders();
       console.log('认证头信息:', authHeaders);
       
+      const encodedUid = encodeURIComponent(uid);
       const apiUrls = [
-        `https://api.ruguoapp.com/1.0/users/${uid}/profile`,
-        `https://api.ruguoapp.com/1.0/users/profile?username=${uid}`,
-        `https://api.ruguoapp.com/1.0/users/${uid}`,
-        `https://api.ruguoapp.com/1.0/users/profile/${uid}`
+        `https://api.ruguoapp.com/1.0/users/profile?username=${encodedUid}`,
+        `https://api.ruguoapp.com/1.0/users/${encodedUid}/profile`,
+        `https://api.ruguoapp.com/1.0/users/${encodedUid}`,
+        `https://api.ruguoapp.com/1.0/users/profile/${encodedUid}`
       ];
       
       for (const apiUrl of apiUrls) {
@@ -74,6 +94,7 @@ class ApiService {
           const response = await fetch(apiUrl, {
             signal: controller.signal,
             method: 'GET',
+            credentials: 'include',
             headers: {
               'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36',
               'Accept': 'application/json, text/plain, */*',
@@ -336,6 +357,7 @@ class ApiService {
     
     const response = await fetch(apiUrl, {
       method: 'POST',
+      credentials: 'include',
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json, text/plain, */*',
@@ -357,94 +379,115 @@ class ApiService {
     return await response.json();
   }
 
-  // 获取用户帖子
+  // 获取用户帖子（带短时缓存与并发去重，兼容 Cookie 认证）
   async fetchUserPosts(username, limit = 10) {
-    try {
-      console.log('开始获取用户帖子 (REST):', { username, limit });
-      
-      const headers = await this.getAuthHeaders();
-      if (!headers['X-Jike-Access-Token'] && !headers['x-jike-access-token']) {
-        console.warn('无访问令牌，跳过帖子获取');
-        return [];
-      }
-
-      const response = await fetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
-        method: 'POST',
-        headers: {
-          ...headers,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json, text/plain, */*',
-          'Origin': 'https://web.okjike.com',
-          'Referer': 'https://web.okjike.com/',
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/136.0.0.0 Safari/537.36'
-        },
-        body: JSON.stringify({
-          limit: limit,
-          username: username
-        })
-      });
-
-      if (!response.ok) {
-        throw new Error(`获取用户帖子失败: ${response.status}`);
-      }
-
-      const data = await response.json();
-      console.log('用户帖子原始数据 (REST):', data);
-
-      if (data && data.success && data.data) {
-        const posts = data.data
-          .slice(0, limit)
-          .map(post => {
-            // 格式化时间
-            const formatTime = (timeStr) => {
-              if (!timeStr) return '未知时间';
-              const date = new Date(timeStr);
-              const now = new Date();
-              const diff = now - date;
-              const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-              const hours = Math.floor(diff / (1000 * 60 * 60));
-              const minutes = Math.floor(diff / (1000 * 60));
-              
-              if (days > 0) return `${days}天前`;
-              if (hours > 0) return `${hours}小时前`;
-              if (minutes > 0) return `${minutes}分钟前`;
-              return '刚刚';
-            };
-
-            return {
-              id: post.id,
-              content: post.content || '',
-              pictures: post.pictures || [],
-              createdAt: post.actionTime || post.createdAt,
-              timeAgo: formatTime(post.actionTime || post.createdAt),
-              likeCount: post.likeCount || 0,
-              commentCount: post.commentCount || 0,
-              repostCount: post.repostCount || 0,
-              shareCount: post.shareCount || 0,
-              topic: post.topic ? {
-                content: post.topic.content,
-                id: post.topic.id,
-                likeIcon: post.topic.likeIcon
-              } : null,
-              urlsInText: post.urlsInText || [],
-              linkInfo: post.linkInfo || null,
-              type: post.type || 'ORIGINAL_POST',
-              // 处理转发内容
-              repostTarget: post.target || null,
-              user: post.user || null
-            };
-          });
-        
-        console.log(`解析后的用户帖子 (REST): ${posts.length}条`);
-        return posts;
-      }
-
-      console.warn('REST API返回格式异常:', data);
-      return [];
-    } catch (error) {
-      console.error('获取用户帖子时出错 (REST):', error);
-      throw error; // 重新抛出错误，让上层处理
+    const cacheKey = `${username}_${limit}`;
+    const now = Date.now();
+    const cached = ApiService.userPostsCache.get(cacheKey);
+    if (cached && now - cached.timestamp < 60 * 1000) {
+      return cached.posts;
     }
+
+    // 如果已缓存该用户更大 limit 的结果，直接复用
+    for (const [key, entry] of ApiService.userPostsCache.entries()) {
+      if (key.startsWith(`${username}_`) && now - entry.timestamp < 60 * 1000) {
+        const cachedLimit = parseInt(key.split('_').pop(), 10);
+        if (!isNaN(cachedLimit) && cachedLimit >= limit && entry.posts.length > 0) {
+          return entry.posts.slice(0, limit);
+        }
+      }
+    }
+
+    if (ApiService.inFlightUserPosts.has(cacheKey)) {
+      return ApiService.inFlightUserPosts.get(cacheKey);
+    }
+
+    const requestPromise = (async () => {
+      try {
+        console.log('开始获取用户帖子 (REST):', { username, limit });
+        
+        const headers = await this.getAuthHeaders();
+
+        const response = await fetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
+          method: 'POST',
+          credentials: 'include',
+          headers: {
+            ...headers,
+            'Content-Type': 'application/json',
+            'Accept': 'application/json, text/plain, */*'
+          },
+          body: JSON.stringify({
+            limit: limit,
+            username: username
+          })
+        });
+
+        if (!response.ok) {
+          throw new Error(`获取用户帖子失败: ${response.status}`);
+        }
+
+        const data = await response.json();
+
+        if (data && data.success && Array.isArray(data.data)) {
+          const posts = data.data
+            .slice(0, limit)
+            .map(post => {
+              const formatTime = (timeStr) => {
+                if (!timeStr) return '未知时间';
+                const date = new Date(timeStr);
+                const diff = Date.now() - date;
+                const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+                const hours = Math.floor(diff / (1000 * 60 * 60));
+                const minutes = Math.floor(diff / (1000 * 60));
+                
+                if (days > 0) return `${days}天前`;
+                if (hours > 0) return `${hours}小时前`;
+                if (minutes > 0) return `${minutes}分钟前`;
+                return '刚刚';
+              };
+
+              return {
+                id: post.id,
+                content: post.content || '',
+                pictures: post.pictures || [],
+                createdAt: post.createdAt || post.actionTime,
+                actionTime: post.actionTime || post.createdAt,
+                timeAgo: formatTime(post.actionTime || post.createdAt),
+                likeCount: post.likeCount || 0,
+                commentCount: post.commentCount || 0,
+                repostCount: post.repostCount || 0,
+                shareCount: post.shareCount || 0,
+                topic: post.topic ? {
+                  content: post.topic.content,
+                  id: post.topic.id,
+                  likeIcon: post.topic.likeIcon
+                } : null,
+                urlsInText: post.urlsInText || [],
+                linkInfo: post.linkInfo || null,
+                type: post.type || 'ORIGINAL_POST',
+                repostTarget: post.target || null,
+                repostContent: post.target?.content || '',
+                user: post.user || null
+              };
+            });
+          
+          ApiService.userPostsCache.set(cacheKey, { timestamp: Date.now(), posts });
+          console.log(`解析后的用户帖子 (REST): ${posts.length}条`);
+          return posts;
+        }
+
+        console.warn('REST API返回格式异常:', data);
+        return [];
+      } catch (error) {
+        console.error('获取用户帖子时出错 (REST):', error);
+        throw error;
+      } finally {
+        ApiService.inFlightUserPosts.delete(cacheKey);
+      }
+    })();
+
+    ApiService.inFlightUserPosts.set(cacheKey, requestPromise);
+    return requestPromise;
   }
 
   // 获取用户帖子（支持分页）
@@ -453,10 +496,6 @@ class ApiService {
       console.log('开始获取用户帖子(分页):', { username, limit, loadMoreKey });
       
       const headers = await this.getAuthHeaders();
-      if (!headers['X-Jike-Access-Token'] && !headers['x-jike-access-token']) {
-        console.warn('无访问令牌，跳过帖子获取');
-        return { posts: [], hasMore: false, nextLoadMoreKey: null };
-      }
 
       // 构建请求体
       const requestBody = {
@@ -473,6 +512,7 @@ class ApiService {
 
       const response = await fetch('https://api.ruguoapp.com/1.0/personalUpdate/single', {
         method: 'POST',
+        credentials: 'include',
         headers: {
           ...headers,
           'Content-Type': 'application/json'
@@ -856,72 +896,60 @@ class ApiService {
     return '刚刚';
   }
 
-  // 获取帖子评论
+  // 获取帖子评论（兼容 Cookie 认证，错误向上抛出便于重试）
   async fetchPostComments(postId, postType = 'ORIGINAL_POST', limit = 20) {
-    try {
-      console.log('开始获取帖子评论:', { postId, postType, limit });
-      
-      const headers = await this.getAuthHeaders();
-      if (!headers['X-Jike-Access-Token'] && !headers['x-jike-access-token']) {
-        console.warn('无访问令牌，跳过评论获取');
-        return [];
-      }
+    console.log('开始获取帖子评论:', { postId, postType, limit });
+    
+    const headers = await this.getAuthHeaders();
 
-      const response = await fetch('https://api.ruguoapp.com/1.0/comments/listPrimary', {
-        method: 'POST',
-        headers: {
-          ...headers,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json, text/plain, */*',
-          'Origin': 'https://web.okjike.com',
-          'Referer': 'https://web.okjike.com/',
-          'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/137.0.0.0 Safari/537.36'
-        },
-        body: JSON.stringify({
-          limit: limit,
-          targetId: postId,
-          targetType: postType,
-          order: "LIKES"
-        })
-      });
+    const response = await fetch('https://api.ruguoapp.com/1.0/comments/listPrimary', {
+      method: 'POST',
+      credentials: 'include',
+      headers: {
+        ...headers,
+        'Content-Type': 'application/json',
+        'Accept': 'application/json, text/plain, */*'
+      },
+      body: JSON.stringify({
+        limit: limit,
+        targetId: postId,
+        targetType: postType,
+        order: "LIKES"
+      })
+    });
 
-      if (!response.ok) {
-        throw new Error(`获取帖子评论失败: ${response.status}`);
-      }
-
-      const data = await response.json();
-      console.log('帖子评论原始数据:', data);
-
-      if (data && data.data) {
-        const comments = data.data
-          .filter(comment => comment.type === 'COMMENT')
-          .slice(0, 2) // 只取前两个热评
-          .map(comment => {
-            return {
-              id: comment.id,
-              content: comment.content || '',
-              likeCount: comment.likeCount || 0,
-              user: {
-                username: comment.user?.username || '匿名用户',
-                screenName: comment.user?.screenName || '匿名用户',
-                avatar: comment.user?.avatarImage?.smallPicUrl || comment.user?.avatarImage?.thumbnailUrl || comment.user?.avatarImage?.picUrl || ''
-              },
-              createdAt: comment.createdAt,
-              pictures: comment.pictures || [],
-              targetType: comment.targetType,
-              liked: comment.liked || false
-            };
-          });
-        
-        console.log('解析后的热评:', comments);
-        return comments;
-      }
-
-      return [];
-    } catch (error) {
-      console.error('获取帖子评论时出错:', error);
-      return [];
+    if (!response.ok) {
+      throw new Error(`获取帖子评论失败: ${response.status}`);
     }
+
+    const data = await response.json();
+
+    if (data && Array.isArray(data.data)) {
+      const comments = data.data
+        .filter(comment => !comment.type || comment.type === 'COMMENT')
+        .slice(0, limit)
+        .map(comment => {
+          return {
+            id: comment.id,
+            content: comment.content || '',
+            likeCount: comment.likeCount || 0,
+            user: {
+              username: comment.user?.username || '匿名用户',
+              screenName: comment.user?.screenName || '匿名用户',
+              avatar: comment.user?.avatarImage?.smallPicUrl || comment.user?.avatarImage?.thumbnailUrl || comment.user?.avatarImage?.picUrl || ''
+            },
+            createdAt: comment.createdAt,
+            pictures: comment.pictures || [],
+            targetType: comment.targetType || postType,
+            liked: comment.liked || false
+          };
+        });
+      
+      console.log(`解析后的热评 (${comments.length}条):`, postId);
+      return comments;
+    }
+
+    return [];
   }
 
   async toggleCommentLike(commentId, targetType, isLiked) {
@@ -933,6 +961,7 @@ class ApiService {
         const authHeaders = await this.getAuthHeaders();
         const response = await fetch(apiUrl, {
             method: 'POST',
+            credentials: 'include',
             headers: {
                 ...authHeaders,
                 'Content-Type': 'application/json',
@@ -955,6 +984,28 @@ class ApiService {
         console.error(`评论${endpoint}出错:`, error);
         throw error;
     }
+  }
+}
+
+// 静态共享状态（所有 ApiService 实例复用拦截到的 Token 与用户帖子缓存）
+ApiService.capturedToken = null;
+ApiService.userPostsCache = new Map();
+ApiService.inFlightUserPosts = new Map();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', (event) => {
+    if (event.source !== window || event.origin !== window.location.origin) return;
+    if (event.data?.source === 'jike-plus-interceptor' && event.data?.type === 'AUTH_TOKEN' && event.data.token) {
+      ApiService.capturedToken = event.data.token;
+    }
+  });
+  try {
+    window.postMessage(
+      { source: 'jike-plus-content', type: 'REQUEST_INTERCEPTED_DATA' },
+      window.location.origin
+    );
+  } catch (e) {
+    // 忽略异常
   }
 }
 
