@@ -4281,9 +4281,9 @@ class PostDownloader {
     console.log(`Markdown文件下载完成: ${fileName}`);
   }
 
-  // 检测当前是否在个人主页
+  // 检测当前是否在个人主页（排除 /u/<uid>/post/<postId> 等详情页）
   static isUserProfilePage() {
-    return window.location.pathname.startsWith('/u/');
+    return /^\/u\/[^/]+\/?$/.test(window.location.pathname || '');
   }
 
   // 从URL获取用户名

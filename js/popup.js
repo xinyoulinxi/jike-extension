@@ -93,12 +93,77 @@ function openOptions() {
   window.close();
 }
 
+// 默认功能开关配置（全局用户预览默认关闭，避免与即刻原生悬停卡片重叠；热评区仍默认启用）
+const DEFAULT_FEATURE_SETTINGS = {
+  enableUserPreview: false,
+  enableHotComments: true,
+  enablePostDownload: true
+};
+
+let saveHintTimer = null;
+
+function showSaveHint() {
+  const hint = document.getElementById('saveHint');
+  if (!hint) return;
+  hint.classList.add('visible');
+  if (saveHintTimer) {
+    clearTimeout(saveHintTimer);
+  }
+  saveHintTimer = setTimeout(() => {
+    hint.classList.remove('visible');
+  }, 1500);
+}
+
+// 初始化功能开关并持久化到 chrome.storage.sync
+function initFeatureToggles() {
+  const toggles = document.querySelectorAll('input[type="checkbox"][data-setting]');
+  if (!toggles.length || !chrome.storage?.sync) return;
+
+  // 读取已保存的开关状态
+  chrome.storage.sync.get(DEFAULT_FEATURE_SETTINGS, (items) => {
+    toggles.forEach((checkbox) => {
+      const key = checkbox.dataset.setting;
+      checkbox.checked = Boolean(items[key]);
+    });
+  });
+
+  // 监听用户切换并立即持久化
+  toggles.forEach((checkbox) => {
+    checkbox.addEventListener('change', () => {
+      const key = checkbox.dataset.setting;
+      const value = checkbox.checked;
+      chrome.storage.sync.set({ [key]: value }, () => {
+        if (chrome.runtime.lastError) {
+          console.error(`保存开关 ${key} 失败:`, chrome.runtime.lastError);
+          return;
+        }
+        console.log(`开关 ${key} 已保存为:`, value);
+        showSaveHint();
+      });
+    });
+  });
+
+  // 外部更新时同步弹窗状态
+  chrome.storage.onChanged.addListener((changes, namespace) => {
+    if (namespace !== 'sync') return;
+    toggles.forEach((checkbox) => {
+      const key = checkbox.dataset.setting;
+      if (changes[key]) {
+        checkbox.checked = Boolean(changes[key].newValue);
+      }
+    });
+  });
+}
+
 // DOM加载完成后初始化
 document.addEventListener('DOMContentLoaded', function() {
   console.log('📄 popup DOM 加载完成，开始初始化...');
   
   // 检查当前标签页状态
   checkCurrentTabStatus();
+
+  // 初始化功能开关
+  initFeatureToggles();
   
   // 绑定打开侧边栏按钮
   const openSidebarBtn = document.getElementById('openSidebarBtn');

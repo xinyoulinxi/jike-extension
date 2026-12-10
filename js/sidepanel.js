@@ -1,11 +1,18 @@
 console.log('jike plus 侧边栏加载完成');
 
-// 全局变量存储当前URL
+// 全局变量存储当前URL和功能开关
 let currentIframeUrl = 'https://web.okjike.com';
+let enablePostDownload = true;
 
-// 检查是否为个人主页
+// 检查是否为个人主页（排除 /u/<uid>/post/<postId> 详情页）
 function isUserProfilePage(url) {
-  return url && url.match(/\/u\/([^\/\?]+)/);
+  if (!url) return false;
+  try {
+    const pathname = new URL(url).pathname;
+    return /^\/u\/[^/]+\/?$/.test(pathname);
+  } catch (e) {
+    return /\/u\/[^\/\?]+\/?(\?.*)?$/.test(url);
+  }
 }
 
 // 更新下载按钮显示状态
@@ -15,19 +22,23 @@ function updateDownloadButtonVisibility() {
   
   const isProfilePage = isUserProfilePage(currentIframeUrl);
   
-  if (isProfilePage) {
+  if (isProfilePage && enablePostDownload) {
     downloadBtn.style.display = 'flex';
     console.log('显示下载按钮 - 当前在个人主页:', currentIframeUrl);
   } else {
     downloadBtn.style.display = 'none';
-    console.log('隐藏下载按钮 - 当前不在个人主页:', currentIframeUrl);
+    console.log('隐藏下载按钮 - 不在个人主页或下载功能已关闭:', currentIframeUrl);
   }
 }
 
 // 控制浮动工具栏显示/隐藏
 function initializeToolbarVisibility() {
-  chrome.storage.sync.get(['showActionBar'], (result) => {
+  chrome.storage.sync.get({
+    showActionBar: true,
+    enablePostDownload: true
+  }, (result) => {
     const showActionBar = result.showActionBar !== false; // 默认为true
+    enablePostDownload = result.enablePostDownload !== false;
     const toolbar = document.querySelector('.floating-toolbar');
     
     console.log('读取操作栏设置:', showActionBar);
@@ -231,6 +242,12 @@ chrome.storage.onChanged.addListener((changes, namespace) => {
         console.log('隐藏浮动工具栏');
       }
     }
+  }
+
+  if (namespace === 'sync' && changes.enablePostDownload) {
+    enablePostDownload = changes.enablePostDownload.newValue !== false;
+    console.log('帖子下载开关已更新:', enablePostDownload);
+    updateDownloadButtonVisibility();
   }
 });
 

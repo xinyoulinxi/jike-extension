@@ -12,6 +12,14 @@ let hotCommentsInstance = null;
 let postDownloader = null;
 let profileDownloadBtn = null;
 
+// 功能开关默认配置（全局用户预览默认关闭，仅在热评区生效，避免与即刻原生弹窗重叠）
+const DEFAULT_FEATURE_SETTINGS = {
+  enableUserPreview: false,
+  enableHotComments: true,
+  enablePostDownload: true
+};
+let featureSettings = { ...DEFAULT_FEATURE_SETTINGS };
+
 // 扩展UserPreview类，添加缺失的方法
 class ExtendedUserPreview extends UserPreview {
   constructor() {
@@ -69,6 +77,10 @@ class ExtendedUserPreview extends UserPreview {
 }
 
 function initHotCommentsFeature() {
+  if (!featureSettings.enableHotComments) {
+    console.log('热评功能已关闭，跳过初始化。');
+    return;
+  }
   if (hotCommentsInstance) {
     console.log('热评功能已经初始化，跳过。');
     return;
@@ -77,14 +89,25 @@ function initHotCommentsFeature() {
   hotCommentsInstance = new HotComments();
 }
 
+function disableHotCommentsFeature() {
+  if (hotCommentsInstance) {
+    console.log('🛑 关闭热评功能...');
+    hotCommentsInstance.destroy();
+    hotCommentsInstance = null;
+  }
+}
+
 // 初始化下载功能
 function initDownloadFeature() {
-  if (postDownloader) {
-    console.log('下载功能已经初始化，跳过。');
+  if (!featureSettings.enablePostDownload) {
+    console.log('帖子下载功能已关闭，跳过初始化。');
+    checkAndCleanupDownloadButton(true);
     return;
   }
-  console.log('🚀 开始初始化下载功能...');
-  postDownloader = new PostDownloader();
+  if (!postDownloader) {
+    console.log('🚀 开始初始化下载功能...');
+    postDownloader = new PostDownloader();
+  }
   
   // 初始化时检查并清理下载按钮
   checkAndCleanupDownloadButton();
@@ -93,8 +116,17 @@ function initDownloadFeature() {
   checkAndInjectDownloadButton();
 }
 
+function disableDownloadFeature() {
+  console.log('🛑 关闭帖子下载功能...');
+  checkAndCleanupDownloadButton(true);
+}
+
 // 检查并注入下载按钮
 function checkAndInjectDownloadButton() {
+  if (!featureSettings.enablePostDownload) {
+    checkAndCleanupDownloadButton(true);
+    return;
+  }
   // 检查是否在side panel中且工具栏可见
   if (window.parent !== window) {
     // 在iframe中运行，通过消息询问工具栏状态
@@ -140,6 +172,10 @@ function checkAndInjectDownloadButton() {
 
 // 执行注入逻辑的函数
 function proceedWithInjection() {
+  if (!featureSettings.enablePostDownload) {
+    checkAndCleanupDownloadButton(true);
+    return;
+  }
   // 检查是否在个人页面
   if (!PostDownloader.isUserProfilePage()) {
     // 如果不在个人页面，清理所有下载按钮
@@ -290,6 +326,7 @@ function injectProfileDownloadButton(username) {
     } else {
       // 最后的备用方案：添加到页面顶部的固定位置
       const fixedContainer = document.createElement('div');
+      fixedContainer.className = 'profile-download-fixed-container';
       fixedContainer.style.cssText = `
         position: fixed;
         top: 12px;
@@ -328,14 +365,17 @@ function observeUrlChange() {
 }
 
 // 检查并清理下载按钮
-function checkAndCleanupDownloadButton() {
-  // 如果不在个人页面，移除所有下载按钮
-  if (!PostDownloader.isUserProfilePage()) {
+function checkAndCleanupDownloadButton(force = false) {
+  // 如果强制清理、功能被关闭或不在个人页面，移除所有下载按钮
+  if (force || !featureSettings.enablePostDownload || !PostDownloader.isUserProfilePage()) {
     const existingButtons = document.querySelectorAll('.profile-download-btn');
     existingButtons.forEach(btn => {
-      console.log('移除非个人页面的下载按钮');
+      console.log('移除下载按钮');
       btn.remove();
     });
+
+    const fixedContainers = document.querySelectorAll('.profile-download-fixed-container');
+    fixedContainers.forEach(container => container.remove());
     
     // 清理全局变量
     if (profileDownloadBtn) {
@@ -345,14 +385,34 @@ function checkAndCleanupDownloadButton() {
   }
 }
 
+// 计算用户预览卡片应处于的模式
+function getUserPreviewMode() {
+  if (featureSettings.enableUserPreview) {
+    return 'all';
+  }
+  if (featureSettings.enableHotComments) {
+    return 'hotCommentsOnly';
+  }
+  return 'off';
+}
+
 // 直接定义用户预览功能初始化
 function initUserPreviewFeature() {
+  const mode = getUserPreviewMode();
+  if (mode === 'off') {
+    disableUserPreviewFeature();
+    return;
+  }
+  if (userPreviewInstance) {
+    userPreviewInstance.setMode(mode);
+    return;
+  }
   if (userPreviewInitialized) {
     console.log('用户预览功能已经初始化，跳过重复加载');
     return;
   }
   
-  console.log('🚀 开始初始化用户预览功能...');
+  console.log('🚀 开始初始化用户预览功能，模式:', mode);
   
   // 等待DOM加载完成
   if (document.readyState === 'loading') {
@@ -366,16 +426,94 @@ function initUserPreviewFeature() {
   userPreviewInitialized = true;
 }
 
+function disableUserPreviewFeature() {
+  if (userPreviewInstance) {
+    console.log('🛑 关闭用户预览功能...');
+    userPreviewInstance.setMode('off');
+  }
+}
+
 // 创建用户预览实例
 function createUserPreviewCard() {
+  const mode = getUserPreviewMode();
+  if (mode === 'off') {
+    userPreviewInitialized = false;
+    return;
+  }
   userPreviewInstance = new ExtendedUserPreview();
+  userPreviewInstance.setMode(mode);
   userPreviewInstance.init();
 }
 
+// 应用功能开关配置
+function applyFeatureSettings() {
+  const previewMode = getUserPreviewMode();
+  if (document.documentElement) {
+    document.documentElement.classList.toggle(
+      'jike-plus-override-native-hovercard',
+      previewMode === 'all'
+    );
+  }
+  if (previewMode !== 'off') {
+    initUserPreviewFeature();
+  } else {
+    disableUserPreviewFeature();
+  }
+
+  if (featureSettings.enableHotComments) {
+    initHotCommentsFeature();
+  } else {
+    disableHotCommentsFeature();
+  }
+
+  if (featureSettings.enablePostDownload) {
+    initDownloadFeature();
+  } else {
+    disableDownloadFeature();
+  }
+}
+
+// 读取持久化的功能开关并启动
+function bootstrapFeatures() {
+  if (typeof chrome !== 'undefined' && chrome.storage?.sync) {
+    chrome.storage.sync.get(DEFAULT_FEATURE_SETTINGS, (items) => {
+      featureSettings = {
+        enableUserPreview: Boolean(items.enableUserPreview),
+        enableHotComments: items.enableHotComments !== false,
+        enablePostDownload: items.enablePostDownload !== false
+      };
+      console.log('📋 已加载功能开关设置:', featureSettings);
+      applyFeatureSettings();
+    });
+
+    // 监听弹窗中的实时开关变化
+    chrome.storage.onChanged.addListener((changes, namespace) => {
+      if (namespace !== 'sync') return;
+      let updated = false;
+      if (changes.enableUserPreview) {
+        featureSettings.enableUserPreview = Boolean(changes.enableUserPreview.newValue);
+        updated = true;
+      }
+      if (changes.enableHotComments) {
+        featureSettings.enableHotComments = changes.enableHotComments.newValue !== false;
+        updated = true;
+      }
+      if (changes.enablePostDownload) {
+        featureSettings.enablePostDownload = changes.enablePostDownload.newValue !== false;
+        updated = true;
+      }
+      if (updated) {
+        console.log('🔄 功能开关已更新:', featureSettings);
+        applyFeatureSettings();
+      }
+    });
+  } else {
+    applyFeatureSettings();
+  }
+}
+
 // 启动所有功能
-initUserPreviewFeature();
-initHotCommentsFeature();
-initDownloadFeature();
+bootstrapFeatures();
 
 // 监听URL变化
 observeUrlChange();
