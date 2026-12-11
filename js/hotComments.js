@@ -7,11 +7,15 @@
 class HotComments {
   constructor() {
     this.apiService = new ApiService();
-    this.processedPosts = new WeakSet();
+    this.processedPosts = new WeakMap();
+    this.slotCache = new WeakMap();
     this.observer = null;
     this.debounceTimer = null;
+    this.scrollSettleTimer = null;
+    this.isScrolling = false;
     this.settings = { loadCommentsByDefault: true, maxHotComments: 5 };
     this.commentCache = new Map();
+    this.commentCacheByPostId = new Map();
     this.inFlightMap = new Map();
     this.feedPostsByUser = new Map();
     this.feedPostsById = new Map();
@@ -23,12 +27,14 @@ class HotComments {
     this.boundHandleCommentClick = this.handleCommentClick.bind(this);
     this.boundHandleInterceptorMessage = this.handleInterceptorMessage.bind(this);
     this.boundHandleStorageChange = this.handleStorageChange.bind(this);
+    this.boundHandleScroll = this.handleScroll.bind(this);
 
     this.init();
   }
 
   async init() {
     window.addEventListener('message', this.boundHandleInterceptorMessage);
+    window.addEventListener('scroll', this.boundHandleScroll, { capture: true, passive: true });
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
       chrome.storage.onChanged.addListener(this.boundHandleStorageChange);
     }
@@ -45,11 +51,37 @@ class HotComments {
 
     // 虚拟列表与首屏异步渲染补扫
     setTimeout(() => {
-      if (!this.destroyed) this.processExistingPosts();
+      if (!this.destroyed && !this.isScrolling) this.processExistingPosts();
     }, 800);
     setTimeout(() => {
-      if (!this.destroyed) this.processExistingPosts();
+      if (!this.destroyed && !this.isScrolling) this.processExistingPosts();
     }, 2000);
+  }
+
+  // 监听滚动容器（包括 div.mantine-ScrollArea-viewport）：滚动期间暂停 DOM 高度注入，彻底杜绝向上滚动被顶回的死锁
+  handleScroll(event) {
+    if (this.destroyed) return;
+    const target = event?.target;
+    if (
+      target &&
+      target !== document &&
+      target !== window &&
+      target.closest?.('.jike-plus-repost-popover, .download-modal, .jike-plus-modal-overlay')
+    ) {
+      return;
+    }
+
+    this.isScrolling = true;
+    if (this.scrollSettleTimer) {
+      clearTimeout(this.scrollSettleTimer);
+    }
+    this.scrollSettleTimer = setTimeout(() => {
+      this.scrollSettleTimer = null;
+      this.isScrolling = false;
+      if (!this.destroyed) {
+        this.processExistingPosts();
+      }
+    }, 160);
   }
 
   requestInterceptedData() {
@@ -195,20 +227,22 @@ class HotComments {
     });
   }
 
-  scheduleProcessPosts(delay = 300) {
+  scheduleProcessPosts(delay = 220) {
     if (this.destroyed) return;
+    // 滚动进行中等待 scroll settle 统一处理，避免在虚拟列表重排期间注入高度引发反弹死锁
+    if (this.isScrolling) return;
     if (this.debounceTimer) {
       clearTimeout(this.debounceTimer);
     }
     this.debounceTimer = setTimeout(() => {
       this.debounceTimer = null;
-      if (!this.destroyed) {
+      if (!this.destroyed && !this.isScrolling) {
         this.processExistingPosts();
       }
     }, delay);
   }
 
-  // 启动 DOM 监听器（适配虚拟列表动态挂载与 SPA 路由切换）
+  // 启动 DOM 监听器（在微任务阶段同步恢复已缓存的热评 DOM 节点，抢在 Layout / ResizeObserver / Paint 之前还原精确高度）
   startObserver() {
     this.lastPathname = window.location.pathname;
     this.observer = new MutationObserver((mutations) => {
@@ -229,10 +263,19 @@ class HotComments {
         return;
       }
 
-      let shouldProcess = false;
+      let hasUncachedNewCard = false;
 
       for (const mutation of mutations) {
         if (mutation.type !== 'childList' || mutation.addedNodes.length === 0) continue;
+
+        // 快路径 1：虚拟列表把 _post_ 挂载回已有槽位 div，在微任务内同步挂回原热评节点（Δ高度 = 0px，零跳动）
+        const targetSlot = mutation.target;
+        if (targetSlot && targetSlot.nodeType === Node.ELEMENT_NODE && this.slotCache.has(targetSlot)) {
+          if (this.trySyncRestoreSlot(targetSlot)) {
+            continue;
+          }
+        }
+
         for (const node of mutation.addedNodes) {
           if (node.nodeType !== Node.ELEMENT_NODE) continue;
           // 忽略插件自己插入的容器，防止死循环
@@ -243,19 +286,26 @@ class HotComments {
           ) {
             continue;
           }
+
+          if (this.slotCache.has(node) && this.trySyncRestoreSlot(node)) {
+            continue;
+          }
+
           if (
-            node.matches?.('button[aria-label="评论"], .jk-7fx8pr, [class*="_post_"], [class*="_actions_"]') ||
+            node.matches?.('button[aria-label="评论"], .jk-7fx8pr, [class*="_post_"], [class*="_actions_"], [data-index]') ||
             node.querySelector?.('button[aria-label="评论"], .jk-7fx8pr')
           ) {
-            shouldProcess = true;
-            break;
+            // 快路径 2：检查新挂载卡片是否命中会话缓存（支持微任务内同步还原）
+            const allRestored = this.trySyncRestoreAddedSubtree(node);
+            if (!allRestored) {
+              hasUncachedNewCard = true;
+            }
           }
         }
-        if (shouldProcess) break;
       }
 
-      if (shouldProcess) {
-        this.scheduleProcessPosts(300);
+      if (hasUncachedNewCard) {
+        this.scheduleProcessPosts(220);
       }
     });
 
@@ -263,6 +313,94 @@ class HotComments {
       childList: true,
       subtree: true
     });
+  }
+
+  // 在 MutationObserver 微任务阶段同步把缓存的真实 DOM 节点挂回槽位（抢在 ResizeObserver 与浏览器首帧绘制之前）
+  trySyncRestoreSlot(slotEl) {
+    const slotRecord = this.slotCache.get(slotEl);
+    if (!slotRecord || !slotRecord.entry) return false;
+    const entry = slotRecord.entry;
+
+    const commentBtn = slotEl.querySelector('button[aria-label="评论"]');
+    if (!commentBtn) return false;
+    const card = this.findCardRootFromCommentButton(commentBtn);
+    if (!card) return false;
+
+    if (entry.status === 'NO_COMMENTS') {
+      this.processedPosts.set(card, slotRecord.cacheKey || '');
+      return true;
+    }
+
+    if (entry.status === 'SUCCESS' && entry.hasBeenMeasuredWithComments) {
+      this.attachCachedContainer(card, entry, true, slotEl, slotRecord.userId);
+      this.processedPosts.set(card, slotRecord.cacheKey || '');
+      return true;
+    }
+
+    return false;
+  }
+
+  // 检查新挂载子树中的卡片：若已测量并缓存过热评则微任务同步还原，否则返回 false 交给后续静默拉取
+  trySyncRestoreAddedSubtree(rootNode) {
+    const commentButtons = [];
+    if (rootNode.matches?.('button[aria-label="评论"]')) {
+      commentButtons.push(rootNode);
+    } else if (rootNode.querySelectorAll) {
+      commentButtons.push(...rootNode.querySelectorAll('button[aria-label="评论"]'));
+    }
+    if (commentButtons.length === 0) return false;
+
+    let allHandled = true;
+    for (const btn of commentButtons) {
+      const card = this.findCardRootFromCommentButton(btn);
+      if (!card) continue;
+      if (card.querySelector('.hot-comments-container, .load-comments-button-wrapper')) continue;
+
+      const slotEl = this.getFeedSlotElement(card);
+      if (slotEl && this.slotCache.has(slotEl) && this.trySyncRestoreSlot(slotEl)) {
+        continue;
+      }
+
+      const header = card.querySelector('header');
+      const userLink =
+        (header && header.querySelector('a[href*="/u/"]')) ||
+        card.querySelector('a[href*="/u/"]');
+      const userId = this.extractUserIdFromHref(userLink?.getAttribute('href') || '');
+      if (!userId) {
+        allHandled = false;
+        continue;
+      }
+
+      const timeString = this.extractTimeString(card);
+      const { postContent, repostContent, repostAuthorUid } = this.extractPostContents(card);
+      const mediaFingerprint = postContent.length < 16 ? this.extractMediaFingerprint(card) : '';
+      const cacheKey = this.buildStableCacheKey(
+        userId,
+        postContent,
+        repostContent,
+        mediaFingerprint,
+        timeString,
+        repostAuthorUid
+      );
+
+      const matchedPost = this.matchInterceptedPostSync(userId, postContent, repostContent, timeString);
+      const cached = this.getCachedEntry(cacheKey, matchedPost?.id || null, slotEl, userId);
+
+      if (cached && cached.status === 'NO_COMMENTS') {
+        this.processedPosts.set(card, cacheKey);
+        continue;
+      }
+
+      if (cached && cached.status === 'SUCCESS' && cached.hasBeenMeasuredWithComments) {
+        this.attachCachedContainer(card, cached, true, slotEl, userId);
+        this.processedPosts.set(card, cacheKey);
+        continue;
+      }
+
+      allHandled = false;
+    }
+
+    return allHandled;
   }
 
   // 基于无障碍属性与结构特征定位当前页面所有帖子卡片，不依赖易变的哈希类名
@@ -360,13 +498,13 @@ class HotComments {
     return (clone.textContent || '').trim();
   }
 
-  // 提取主贴正文和转发引用正文
+  // 提取主贴正文、转发引用正文与被转发原作者（严格排除圈子胶囊、操作栏、热评区，防止纯图贴撞键漂移）
   extractPostContents(postElement) {
     const contentWrapper =
       postElement.querySelector('[class*="_contentWrapper_"]') || postElement;
 
-    const quotedCard = contentWrapper.querySelector(
-      '[data-anonymous-gated-interaction="true"], [class*="_root_1kp3y_"]'
+    const quotedCards = Array.from(
+      contentWrapper.querySelectorAll('[data-anonymous-gated-interaction="true"], [class*="_root_1kp3y_"]')
     );
 
     let postContent = '';
@@ -374,7 +512,8 @@ class HotComments {
       '[class*="_content_"], .jk-1i93uyw, .jk-r803v3'
     );
     for (const node of contentNodes) {
-      if (quotedCard && quotedCard.contains(node)) continue;
+      if (quotedCards.some((qc) => qc.contains(node))) continue;
+      if (node.closest('a[href*="/topic/"]')) continue;
       if (node.closest('header') || node.closest('[class*="_actions_"]')) continue;
       if (node.closest('.hot-comments-container')) continue;
       const text = (node.textContent || '').trim();
@@ -385,19 +524,230 @@ class HotComments {
     }
 
     let repostContent = '';
-    if (quotedCard) {
-      const quotedContentNode = quotedCard.querySelector('[class*="_content_"]');
+    let repostAuthorUid = '';
+    for (const qc of quotedCards) {
+      const quotedContentNode = qc.querySelector('[class*="_content_"]');
+      const quotedAuthorLink = qc.querySelector('a[href*="/u/"]');
       if (quotedContentNode) {
         repostContent = (quotedContentNode.textContent || '').trim();
+        repostAuthorUid = this.extractUserIdFromHref(quotedAuthorLink?.getAttribute('href') || '') || '';
+        break;
       }
     }
 
-    return { postContent, repostContent };
+    return { postContent, repostContent, repostAuthorUid };
   }
 
-  // 处理现有帖子
+  // 提取帖子首张正文配图的稳定路径作为纯图贴/短文贴缓存指纹（不受相对时间变化影响）
+  extractMediaFingerprint(postElement) {
+    const contentWrapper =
+      postElement.querySelector('[class*="_contentWrapper_"]') || postElement;
+    const imgs = contentWrapper.querySelectorAll('img[src]');
+    for (const img of imgs) {
+      if (img.closest('header') || img.closest('.hot-comments-container')) continue;
+      if (img.closest('[class*="_avatar_"]') || img.closest('.mantine-Avatar-root')) continue;
+      const src = img.getAttribute('src') || '';
+      if (!src || src.startsWith('data:')) continue;
+      try {
+        const u = new URL(src, window.location.origin);
+        return u.pathname.slice(-48);
+      } catch (e) {
+        return src.split('?')[0].slice(-48);
+      }
+    }
+    return '';
+  }
+
+  // 获取即刻虚拟列表永久保留的槽位外层 div（滚动卸载 _post_ 时该槽位节点不会被销毁）
+  getFeedSlotElement(postElement) {
+    const postWrapper = postElement.closest('[class*="_post_"]') || postElement;
+    const slot = postWrapper.parentElement;
+    if (slot && slot !== document.body && slot.parentElement) {
+      return slot;
+    }
+    return null;
+  }
+
+  // 判断当前卡片是否处于安全可注入热评的视口状态：
+  // 1) 跳过虚拟列表正在测量中的 opacity: 0 槽位
+  // 2) 仅注入操作栏已进入视口顶部下方（barRect.top >= 0）的可见卡片，严禁向视口上方离屏卡片增高，避免滚动锚定把页面顶回下方
+  isCardSafeToInject(postElement, actionBar) {
+    if (!postElement || !postElement.isConnected || !actionBar || !actionBar.isConnected) {
+      return false;
+    }
+    const slot = this.getFeedSlotElement(postElement);
+    if (slot && slot.style && slot.style.opacity === '0') {
+      return false;
+    }
+    const barRect = actionBar.getBoundingClientRect();
+    if (barRect.width === 0 && barRect.height === 0) {
+      return false;
+    }
+    const vh = window.innerHeight || document.documentElement.clientHeight || 900;
+    return barRect.top >= 0 && barRect.top <= vh + 80;
+  }
+
+  // 构建抗时间漂移且防撞键的稳定缓存键（页面刷新前永久命中）
+  buildStableCacheKey(userId, postContent, repostContent, mediaFingerprint, timeString, repostAuthorUid = '') {
+    const normPost = this.normalizeText(postContent).substring(0, 60);
+    const normRepost = this.normalizeText(repostContent).substring(0, 40);
+    const mediaTag = mediaFingerprint && normPost.length < 16 ? `|m:${mediaFingerprint}` : '';
+    const repostTag = repostAuthorUid ? `|r:${repostAuthorUid}` : '';
+    if (normPost || normRepost) {
+      return `${userId}|t|${normPost}|${normRepost}${repostTag}${mediaTag}`;
+    }
+    if (mediaFingerprint) {
+      return `${userId}|m|${mediaFingerprint}${repostTag}`;
+    }
+    return `${userId}|x|${timeString || 'empty'}${repostTag}`;
+  }
+
+  // 同步尝试在拦截数据池中匹配帖子对象（0额外请求）
+  matchInterceptedPostSync(userId, postContent, repostContent, timeString) {
+    const interceptedUserPosts = this.feedPostsByUser.get(userId);
+    if (!interceptedUserPosts || interceptedUserPosts.size === 0) return null;
+    return this.findMatchingPost(Array.from(interceptedUserPosts.values()), {
+      postContent,
+      repostContent,
+      timeString
+    });
+  }
+
+  getCachedEntry(cacheKey, postId = null, slotEl = null, userId = '') {
+    // 1. 优先命中永久槽位缓存（同一条动态在虚拟列表滚出再滚回时槽位 1 对 1 对应，绝不漂移）
+    if (slotEl && this.slotCache.has(slotEl)) {
+      const slotRecord = this.slotCache.get(slotEl);
+      if (slotRecord && (!userId || slotRecord.userId === userId)) {
+        return slotRecord.entry;
+      }
+    }
+    // 2. 命中精确 postId 会话缓存
+    if (postId && this.commentCacheByPostId.has(postId)) {
+      const entry = this.commentCacheByPostId.get(postId);
+      if (cacheKey) this.commentCache.set(cacheKey, entry);
+      if (slotEl && userId) this.slotCache.set(slotEl, { userId, cacheKey, postId, entry });
+      return entry;
+    }
+    // 3. 命中稳定内容指纹缓存
+    if (cacheKey && this.commentCache.has(cacheKey)) {
+      const entry = this.commentCache.get(cacheKey);
+      if (slotEl && userId) this.slotCache.set(slotEl, { userId, cacheKey, postId: entry.postId || null, entry });
+      return entry;
+    }
+    return null;
+  }
+
+  setCachedEntry(cacheKey, entry, postId = null, slotEl = null, userId = '') {
+    // 清理缓存对象中的 DOM 引用，避免虚拟列表卸载节点后内存泄漏（containerEl 为可复用的热评子树）
+    const sanitizedData = entry.data ? { ...entry.data } : {};
+    delete sanitizedData.postElement;
+    delete sanitizedData.slotEl;
+    const prev = (cacheKey && this.commentCache.get(cacheKey)) || (postId && this.commentCacheByPostId.get(postId)) || null;
+    const stored = {
+      status: entry.status,
+      postId: postId || entry.postId || prev?.postId || null,
+      cacheKey: cacheKey || entry.cacheKey || prev?.cacheKey || '',
+      hasBeenMeasuredWithComments: Boolean(
+        entry.hasBeenMeasuredWithComments || prev?.hasBeenMeasuredWithComments
+      ),
+      containerEl: entry.containerEl || prev?.containerEl || null,
+      data: sanitizedData
+    };
+    if (cacheKey) {
+      this.commentCache.set(cacheKey, stored);
+    }
+    if (stored.postId) {
+      this.commentCacheByPostId.set(stored.postId, stored);
+    }
+    if (slotEl && userId) {
+      this.slotCache.set(slotEl, { userId, cacheKey: stored.cacheKey, postId: stored.postId, entry: stored });
+    }
+    return stored;
+  }
+
+  // 构建并缓存独立的可复用热评容器 DOM 节点
+  buildCommentContainerElement(cacheKey, comments, fromCache = false) {
+    const container = document.createElement('div');
+    container.className = fromCache
+      ? 'hot-comments-container from-cache'
+      : 'hot-comments-container';
+    container.dataset.cacheKey = cacheKey || '';
+    container.dataset.maxCount = String(this.getMaxHotComments());
+    container.innerHTML = `
+      <div class="hot-comments-header">
+        <span class="hot-comments-title">热评</span>
+      </div>
+      <div class="hot-comments-loading" style="display: none;">
+        <div class="loading-spinner"></div>
+        <span>正在加载评论...</span>
+      </div>
+      <div class="hot-comments-list"></div>
+    `;
+
+    container.addEventListener('click', (e) => {
+      e.stopPropagation();
+    });
+
+    const listElement = container.querySelector('.hot-comments-list');
+    listElement.addEventListener('click', this.boundHandleCommentClick);
+
+    const topComments = [...comments]
+      .sort((a, b) => b.likeCount - a.likeCount)
+      .slice(0, this.getMaxHotComments());
+    this.renderComments(listElement, topComments);
+
+    return container;
+  }
+
+  // 将缓存的热评 DOM 节点无闪挂载到卡片操作栏之后，并标记该槽位已被虚拟列表测量过热评高度
+  attachCachedContainer(postElement, cachedEntry, isSyncRestore = false, slotEl = null, userId = '') {
+    if (!cachedEntry || cachedEntry.status !== 'SUCCESS' || !cachedEntry.data?.comments?.length) {
+      return false;
+    }
+    if (postElement.querySelector('.hot-comments-container')) {
+      return true;
+    }
+
+    const actionBar = this.findActionBar(postElement);
+    if (!actionBar || !actionBar.parentNode) {
+      return false;
+    }
+
+    const maxCountStr = String(this.getMaxHotComments());
+    let containerEl = cachedEntry.containerEl;
+
+    // 若尚未构建、条数设置变更、或该节点当前仍挂在另一张可见卡片上，则构建新节点
+    if (!containerEl || containerEl.dataset.maxCount !== maxCountStr || containerEl.isConnected) {
+      containerEl = this.buildCommentContainerElement(
+        cachedEntry.cacheKey || '',
+        cachedEntry.data.comments,
+        isSyncRestore
+      );
+      if (!cachedEntry.containerEl || !cachedEntry.containerEl.isConnected) {
+        cachedEntry.containerEl = containerEl;
+      }
+    } else if (isSyncRestore) {
+      containerEl.classList.add('from-cache');
+    }
+
+    actionBar.parentNode.insertBefore(containerEl, actionBar.nextSibling);
+    cachedEntry.hasBeenMeasuredWithComments = true;
+
+    const targetSlot = slotEl || this.getFeedSlotElement(postElement);
+    if (targetSlot && userId) {
+      this.slotCache.set(targetSlot, {
+        userId,
+        cacheKey: cachedEntry.cacheKey || '',
+        postId: cachedEntry.postId || null,
+        entry: cachedEntry
+      });
+    }
+    return true;
+  }
+
+  // 处理当前视口内可见帖子
   processExistingPosts() {
-    if (this.destroyed) return;
+    if (this.destroyed || this.isScrolling) return;
     if (this.isPostDetailPage()) {
       this.clearRenderedComments();
       return;
@@ -407,19 +757,12 @@ class HotComments {
     if (posts.length === 0) return;
 
     posts.forEach((post) => {
-      if (this.processedPosts.has(post)) {
-        return;
-      }
       this.processPost(post);
     });
   }
 
   async processPost(postElement) {
-    if (this.destroyed) return;
-    if (postElement.querySelector('.hot-comments-container, .load-comments-button-wrapper')) {
-      this.processedPosts.add(postElement);
-      return;
-    }
+    if (this.destroyed || this.isScrolling) return;
 
     const actionBar = this.findActionBar(postElement);
     if (!actionBar) return;
@@ -427,7 +770,11 @@ class HotComments {
     // 评论数为 0 时直接跳过，避免无意义的接口请求
     const commentCount = this.parseCommentCount(actionBar);
     if (commentCount === 0) {
-      this.processedPosts.add(postElement);
+      return;
+    }
+
+    // 关键：仅处理操作栏已在视口内（top >= 0）且已完成测量的帖子，绝不修改视口上方离屏槽位高度
+    if (!this.isCardSafeToInject(postElement, actionBar)) {
       return;
     }
 
@@ -440,22 +787,42 @@ class HotComments {
     const userId = this.extractUserIdFromHref(userLink.getAttribute('href') || '');
     if (!userId) return;
 
+    const slotEl = this.getFeedSlotElement(postElement);
     const timeString = this.extractTimeString(postElement);
-    const { postContent, repostContent } = this.extractPostContents(postElement);
+    const { postContent, repostContent, repostAuthorUid } = this.extractPostContents(postElement);
+    const mediaFingerprint = postContent.length < 16 ? this.extractMediaFingerprint(postElement) : '';
 
-    // 标记已处理
-    this.processedPosts.add(postElement);
+    const cacheKey = this.buildStableCacheKey(
+      userId,
+      postContent,
+      repostContent,
+      mediaFingerprint,
+      timeString,
+      repostAuthorUid
+    );
 
-    const cacheKeyContent = postContent || repostContent || '[media_post]';
-    const cacheKey = `${userId}_${this.normalizeText(cacheKeyContent).substring(0, 40)}_${timeString || ''}`;
-
-    if (this.commentCache.has(cacheKey)) {
-      this.renderFromCache(postElement, cacheKey);
+    // 若当前 DOM 卡片已经挂载了热评或手动按钮，则保持不动（避免重复渲染与抖动）
+    const existingContainer = postElement.querySelector('.hot-comments-container');
+    const existingBtn = postElement.querySelector('.load-comments-button-wrapper');
+    if (existingContainer || existingBtn) {
+      this.processedPosts.set(postElement, cacheKey);
       return;
     }
 
+    // 优先通过永久槽位缓存 / 精确 postId / 稳定指纹命中会话缓存（0网络请求、无动画瞬时恢复）
+    const matchedPost = this.matchInterceptedPostSync(userId, postContent, repostContent, timeString);
+    const cached = this.getCachedEntry(cacheKey, matchedPost?.id || null, slotEl, userId);
+    if (cached) {
+      this.processedPosts.set(postElement, cacheKey);
+      this.renderFromCache(postElement, cached.cacheKey || cacheKey, cached, true);
+      return;
+    }
+
+    this.processedPosts.set(postElement, cacheKey);
+
     const args = {
       postElement,
+      slotEl,
       userId,
       postContent,
       repostContent,
@@ -464,17 +831,15 @@ class HotComments {
     };
 
     if (this.settings.loadCommentsByDefault) {
-      const container = this.addHotCommentsContainer(postElement);
-      if (container) {
-        this.loadAndCacheComments(container, args);
-      }
+      // 静默后台拉取，不提前插入“正在加载评论...”占位框，避免两次高度跳动与加载闪烁
+      this.fetchAndRenderSilently(args);
     } else {
       this.addLoadCommentsButton(args);
     }
   }
 
-  renderFromCache(postElement, cacheKey) {
-    const cached = this.commentCache.get(cacheKey);
+  renderFromCache(postElement, cacheKey, cachedEntry = null, instant = false) {
+    const cached = cachedEntry || this.commentCache.get(cacheKey);
     if (!cached) return;
     const { status, data } = cached;
 
@@ -483,36 +848,18 @@ class HotComments {
     }
 
     if (status === 'MANUAL_LOAD') {
-      this.addLoadCommentsButton({ ...data, postElement });
+      this.addLoadCommentsButton({ ...data, postElement, cacheKey });
       return;
     }
 
-    const container = this.addHotCommentsContainer(postElement);
-    if (!container) return;
-    container.dataset.cacheKey = cacheKey;
-
-    const loadingElement = container.querySelector('.hot-comments-loading');
-    loadingElement.style.display = 'none';
-
-    switch (status) {
-      case 'SUCCESS': {
-        const topComments = [...data.comments]
-          .sort((a, b) => b.likeCount - a.likeCount)
-          .slice(0, this.getMaxHotComments());
-        this.renderComments(container.querySelector('.hot-comments-list'), topComments);
-        break;
-      }
-      case 'AWAITING_RETRY':
-        this.showRetryForPost(container, { ...data, postElement });
-        break;
-      case 'NOT_FOUND_RETRY':
-        loadingElement.innerHTML = `<span class="no-comments">扩大搜索范围后仍未找到该帖子。</span>`;
-        loadingElement.style.display = 'flex';
-        break;
-      case 'ERROR':
-        this.showError(container, { ...data, postElement });
-        break;
+    if (status === 'SUCCESS') {
+      const slotEl = this.getFeedSlotElement(postElement);
+      const userId = data?.userId || '';
+      this.attachCachedContainer(postElement, cached, instant, slotEl, userId);
+      return;
     }
+
+    // 静默策略：未匹配或网络错误时不强行塞入报错盒子撑坏信息流布局（仅手动点击加载时展示错误提示）
   }
 
   // 从 href 中提取用户 ID
@@ -541,10 +888,11 @@ class HotComments {
       return;
     }
 
-    this.commentCache.set(cacheKey, { status: 'MANUAL_LOAD', data: args });
+    this.setCachedEntry(cacheKey, { status: 'MANUAL_LOAD', data: args });
 
     const buttonWrapper = document.createElement('div');
     buttonWrapper.className = 'load-comments-button-wrapper';
+    buttonWrapper.dataset.cacheKey = cacheKey;
     buttonWrapper.innerHTML = `<button class="load-comments-button" type="button">查看评论</button>`;
 
     // 阻止冒泡到即刻卡片根节点的点击跳转
@@ -571,8 +919,8 @@ class HotComments {
     );
   }
 
-  // 添加热评容器
-  addHotCommentsContainer(postElement) {
+  // 添加热评容器（fromCache = true 时禁用入场动画，实现滚动回来无感秒现）
+  addHotCommentsContainer(postElement, fromCache = false) {
     const existing = postElement.querySelector('.hot-comments-container');
     if (existing) return existing;
 
@@ -582,7 +930,9 @@ class HotComments {
     }
 
     const hotCommentsContainer = document.createElement('div');
-    hotCommentsContainer.className = 'hot-comments-container';
+    hotCommentsContainer.className = fromCache
+      ? 'hot-comments-container from-cache'
+      : 'hot-comments-container';
     hotCommentsContainer.innerHTML = `
       <div class="hot-comments-header">
         <span class="hot-comments-title">热评</span>
@@ -702,7 +1052,8 @@ class HotComments {
     if (!Array.isArray(posts) || posts.length === 0) return null;
 
     const normDom = this.normalizeText(postContent);
-    const normRepost = this.normalizeText(repostContent);
+    const strippedRepost = repostContent ? repostContent.replace(/^[^:：\n]{1,30}[:：]\s*/, '') : '';
+    const normRepost = this.normalizeText(strippedRepost || repostContent);
     const timeRange = this.parseDomTime(timeString);
 
     let bestPost = null;
@@ -836,9 +1187,81 @@ class HotComments {
     return null;
   }
 
-  // 加载热评（带同 cacheKey 并发去重）
+  // 静默后台拉取并缓存热评，拉取完成后仅在帖子仍可见且未滚动时一次性插入 DOM（零占位跳动、绝不重复请求）
+  async fetchAndRenderSilently(args) {
+    const { postElement, slotEl, userId, cacheKey } = args;
+
+    if (this.inFlightMap.has(cacheKey)) {
+      try {
+        await this.inFlightMap.get(cacheKey);
+        if (!this.destroyed && !this.isScrolling && postElement.isConnected) {
+          const actionBar = this.findActionBar(postElement);
+          const cached = this.getCachedEntry(cacheKey, null, slotEl, userId);
+          if (cached && actionBar && this.isCardSafeToInject(postElement, actionBar)) {
+            this.renderFromCache(postElement, cached.cacheKey || cacheKey, cached, false);
+          }
+        }
+      } catch (e) {}
+      return;
+    }
+
+    const work = (async () => {
+      try {
+        const currentPost = await this.resolvePost(args, false);
+        if (this.destroyed || this.isPostDetailPage()) return;
+
+        if (!currentPost) {
+          this.setCachedEntry(cacheKey, { status: 'NO_COMMENTS', data: args }, null, slotEl, userId);
+          return;
+        }
+
+        const cachedById = this.commentCacheByPostId.get(currentPost.id);
+        let storedEntry = null;
+        if (cachedById) {
+          storedEntry = this.setCachedEntry(cacheKey, cachedById, currentPost.id, slotEl, userId);
+        } else if (currentPost.commentCount === 0) {
+          storedEntry = this.setCachedEntry(cacheKey, { status: 'NO_COMMENTS', data: args }, currentPost.id, slotEl, userId);
+        } else {
+          const comments = await this.enqueueTask(() =>
+            this.apiService.fetchPostComments(currentPost.id, currentPost.type, 20)
+          );
+          if (this.destroyed || this.isPostDetailPage()) return;
+
+          if (comments && comments.length > 0) {
+            storedEntry = this.setCachedEntry(
+              cacheKey,
+              { status: 'SUCCESS', data: { ...args, comments } },
+              currentPost.id,
+              slotEl,
+              userId
+            );
+          } else {
+            storedEntry = this.setCachedEntry(cacheKey, { status: 'NO_COMMENTS', data: args }, currentPost.id, slotEl, userId);
+          }
+        }
+
+        // 仅在卡片仍然挂在 DOM 上、当前未滚动、且操作栏处于视口安全区时一次性渲染热评
+        if (storedEntry && storedEntry.status === 'SUCCESS' && !this.isScrolling && postElement.isConnected) {
+          const actionBar = this.findActionBar(postElement);
+          if (actionBar && this.isCardSafeToInject(postElement, actionBar)) {
+            this.renderFromCache(postElement, cacheKey, storedEntry, false);
+          }
+        }
+      } catch (error) {
+        if (this.destroyed) return;
+        console.warn('静默加载热评失败:', error.message || error);
+      } finally {
+        this.inFlightMap.delete(cacheKey);
+      }
+    })();
+
+    this.inFlightMap.set(cacheKey, work);
+    return work;
+  }
+
+  // 加载热评（手动点击查看按钮或重试时使用，带同 cacheKey 并发去重）
   async loadAndCacheComments(container, args, isRetry = false) {
-    const { cacheKey } = args;
+    const { cacheKey, slotEl, userId } = args;
     container.dataset.cacheKey = cacheKey;
 
     // 防止虚拟列表快速滚动反复挂载触发重复请求
@@ -867,21 +1290,29 @@ class HotComments {
 
         if (!currentPost) {
           if (isRetry) {
-            this.commentCache.set(cacheKey, { status: 'NOT_FOUND_RETRY', data: args });
+            this.setCachedEntry(cacheKey, { status: 'NOT_FOUND_RETRY', data: args });
             if (loadingElement) {
               loadingElement.innerHTML = `<span class="no-comments">扩大搜索范围后仍未找到该帖子。</span>`;
               loadingElement.style.display = 'flex';
             }
           } else {
-            this.commentCache.set(cacheKey, { status: 'AWAITING_RETRY', data: args });
+            this.setCachedEntry(cacheKey, { status: 'AWAITING_RETRY', data: args });
             this.showRetryForPost(container, args);
           }
           return;
         }
 
+        // 若该 postId 之前在本页会话中已经拉取过热评，直接复用缓存，绝不重复请求
+        const cachedById = this.commentCacheByPostId.get(currentPost.id);
+        if (cachedById && !isRetry) {
+          this.setCachedEntry(cacheKey, cachedById, currentPost.id, slotEl, userId);
+          this.renderIntoExistingContainer(container, cacheKey);
+          return;
+        }
+
         // 如果拦截数据明确告知评论数为 0，直接移除加载框
         if (currentPost.commentCount === 0) {
-          this.commentCache.set(cacheKey, { status: 'NO_COMMENTS', data: args });
+          this.setCachedEntry(cacheKey, { status: 'NO_COMMENTS', data: args }, currentPost.id, slotEl, userId);
           this.showNoComments(container);
           return;
         }
@@ -899,24 +1330,33 @@ class HotComments {
         }
 
         if (comments && comments.length > 0) {
-          this.commentCache.set(cacheKey, {
-            status: 'SUCCESS',
-            data: { ...args, comments }
-          });
+          container.dataset.maxCount = String(this.getMaxHotComments());
           const topComments = [...comments]
             .sort((a, b) => b.likeCount - a.likeCount)
             .slice(0, this.getMaxHotComments());
           if (listElement) {
             this.renderComments(listElement, topComments);
           }
+          this.setCachedEntry(
+            cacheKey,
+            {
+              status: 'SUCCESS',
+              hasBeenMeasuredWithComments: true,
+              containerEl: container,
+              data: { ...args, comments }
+            },
+            currentPost.id,
+            slotEl,
+            userId
+          );
         } else {
-          this.commentCache.set(cacheKey, { status: 'NO_COMMENTS', data: args });
+          this.setCachedEntry(cacheKey, { status: 'NO_COMMENTS', data: args }, currentPost.id, slotEl, userId);
           this.showNoComments(container);
         }
       } catch (error) {
         if (this.destroyed) return;
         console.warn('加载热评时出错:', error.message || error);
-        this.commentCache.set(cacheKey, { status: 'ERROR', data: args });
+        this.setCachedEntry(cacheKey, { status: 'ERROR', data: args });
         this.showError(container, args);
       } finally {
         this.inFlightMap.delete(cacheKey);
@@ -935,10 +1375,13 @@ class HotComments {
 
     if (cached.status === 'SUCCESS') {
       if (loadingElement) loadingElement.style.display = 'none';
+      container.dataset.maxCount = String(this.getMaxHotComments());
       const topComments = [...cached.data.comments]
         .sort((a, b) => b.likeCount - a.likeCount)
         .slice(0, this.getMaxHotComments());
       if (listElement) this.renderComments(listElement, topComments);
+      cached.containerEl = container;
+      cached.hasBeenMeasuredWithComments = true;
     } else if (cached.status === 'NO_COMMENTS') {
       this.showNoComments(container);
     } else if (cached.status === 'AWAITING_RETRY') {
@@ -1094,6 +1537,17 @@ class HotComments {
 
     try {
       await this.apiService.toggleCommentLike(commentId, targetType, originalState.isLiked);
+      // 同步点赞状态到内存缓存，滚出屏幕再滚回来时保留点赞状态
+      const container = likeButton.closest('.hot-comments-container');
+      const cacheKey = container?.dataset?.cacheKey;
+      const cached = cacheKey ? this.commentCache.get(cacheKey) : null;
+      if (cached?.data?.comments) {
+        const target = cached.data.comments.find((c) => c.id === commentId);
+        if (target) {
+          target.liked = newState.isLiked;
+          target.likeCount = newState.likeCount;
+        }
+      }
       console.log('点赞/取消点赞成功');
     } catch (error) {
       console.error('点赞/取消点赞失败, 恢复UI', error);
@@ -1201,11 +1655,16 @@ class HotComments {
       clearTimeout(this.debounceTimer);
       this.debounceTimer = null;
     }
+    if (this.scrollSettleTimer) {
+      clearTimeout(this.scrollSettleTimer);
+      this.scrollSettleTimer = null;
+    }
     if (this.observer) {
       this.observer.disconnect();
       this.observer = null;
     }
     window.removeEventListener('message', this.boundHandleInterceptorMessage);
+    window.removeEventListener('scroll', this.boundHandleScroll, { capture: true });
     if (typeof chrome !== 'undefined' && chrome.storage?.onChanged) {
       chrome.storage.onChanged.removeListener(this.boundHandleStorageChange);
     }
