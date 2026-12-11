@@ -36,6 +36,7 @@
         "js/userRemarks.js",
         "js/feedFilter.js",
         "js/postClipper.js",
+        "js/repostPreview.js",
         "js/postDownloader.js",
         "js/content.js"
       ],

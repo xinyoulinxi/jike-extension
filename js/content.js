@@ -10,6 +10,7 @@ let hotCommentsInstance = null;
 let userRemarksInstance = null;
 let feedFilterInstance = null;
 let postClipperInstance = null;
+let repostPreviewInstance = null;
 
 // 下载功能相关变量
 let postDownloader = null;
@@ -19,6 +20,7 @@ let profileActionsGroup = null;
 const DEFAULT_FEATURE_SETTINGS = {
   enableUserPreview: false,
   enableHotComments: true,
+  enableRepostPreview: true,
   enablePostClipper: true,
   enableFeedFilter: true,
   enableUserRemarks: true,
@@ -510,6 +512,16 @@ function applyFeatureSettings() {
     }
   }
 
+  // 转发/分享内容右侧悬停详情弹窗
+  if (typeof RepostPreview !== 'undefined') {
+    if (!repostPreviewInstance) {
+      repostPreviewInstance = new RepostPreview();
+      repostPreviewInstance.init(featureSettings.enableRepostPreview);
+    } else {
+      repostPreviewInstance.setEnabled(featureSettings.enableRepostPreview);
+    }
+  }
+
   if (featureSettings.enablePostDownload) {
     initDownloadFeature();
   } else {
@@ -528,6 +540,7 @@ function bootstrapFeatures() {
       featureSettings = {
         enableUserPreview: Boolean(items.enableUserPreview),
         enableHotComments: items.enableHotComments !== false,
+        enableRepostPreview: items.enableRepostPreview !== false,
         enablePostClipper: items.enablePostClipper !== false,
         enableFeedFilter: items.enableFeedFilter !== false,
         enableUserRemarks: items.enableUserRemarks !== false,
@@ -545,7 +558,7 @@ function bootstrapFeatures() {
         featureSettings.enableUserPreview = Boolean(changes.enableUserPreview.newValue);
         updated = true;
       }
-      ['enableHotComments', 'enablePostClipper', 'enableFeedFilter', 'enableUserRemarks', 'enablePostDownload'].forEach((key) => {
+      ['enableHotComments', 'enableRepostPreview', 'enablePostClipper', 'enableFeedFilter', 'enableUserRemarks', 'enablePostDownload'].forEach((key) => {
         if (changes[key]) {
           featureSettings[key] = changes[key].newValue !== false;
           updated = true;

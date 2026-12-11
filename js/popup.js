@@ -97,6 +97,7 @@ function openOptions() {
 const DEFAULT_FEATURE_SETTINGS = {
   enableUserPreview: false,
   enableHotComments: true,
+  enableRepostPreview: true,
   enablePostClipper: true,
   enableFeedFilter: true,
   enableUserRemarks: true,
