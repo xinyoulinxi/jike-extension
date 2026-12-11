@@ -11,7 +11,7 @@
 
   const MESSAGE_SOURCE = 'jike-plus-interceptor';
   const CONTENT_SOURCE = 'jike-plus-content';
-  const MAX_BUFFERED_POSTS = 300;
+  const MAX_BUFFERED_POSTS = 500;
   let lastReportedToken = null;
   let lastReportedRefreshToken = null;
   const bufferedPosts = new Map();
@@ -108,7 +108,52 @@
     if (typeof refresh === 'string' && refresh) reportRefreshToken(refresh);
   }
 
-  function normalizePostItem(raw) {
+  function normalizeUserBrief(u) {
+    if (!u || typeof u !== 'object') return null;
+    const avatar =
+      u.avatarImage?.smallPicUrl ||
+      u.avatarImage?.thumbnailUrl ||
+      u.avatarImage?.picUrl ||
+      u.profileImageUrl ||
+      '';
+    return {
+      username: u.username || '',
+      screenName: u.screenName || u.username || '',
+      briefIntro: u.briefIntro || u.bio || '',
+      avatar,
+      isVerified: Boolean(u.isVerified),
+      verifyMessage: u.verifyMessage || ''
+    };
+  }
+
+  function normalizePictures(pics) {
+    if (!Array.isArray(pics) || pics.length === 0) return [];
+    return pics
+      .filter((p) => p && (p.picUrl || p.thumbnailUrl || p.middlePicUrl || p.smallPicUrl))
+      .slice(0, 9)
+      .map((p) => ({
+        picUrl: p.picUrl || p.middlePicUrl || p.thumbnailUrl || p.smallPicUrl || '',
+        thumbnailUrl: p.thumbnailUrl || p.smallPicUrl || p.middlePicUrl || p.picUrl || '',
+        middlePicUrl: p.middlePicUrl || p.picUrl || p.thumbnailUrl || '',
+        width: p.width || 0,
+        height: p.height || 0
+      }));
+  }
+
+  function normalizeLinkInfo(info) {
+    if (!info || typeof info !== 'object') return null;
+    if (!info.title && !info.linkUrl && !info.originalLinkUrl) return null;
+    return {
+      title: info.title || '',
+      linkUrl: info.linkUrl || info.originalLinkUrl || '',
+      originalLinkUrl: info.originalLinkUrl || info.linkUrl || '',
+      pictureUrl: info.pictureUrl || '',
+      source: info.source || '',
+      abstract: info.abstract || info.description || ''
+    };
+  }
+
+  function normalizePostItem(raw, depth = 0) {
     if (!raw || typeof raw !== 'object') return null;
 
     // 兼容嵌套包裹格式（如 recommendFeed / followingUpdates / collections 中的 item）
@@ -120,26 +165,67 @@
     if (!postType && typeof post.__typename === 'string') {
       if (post.__typename === 'OriginalPost') postType = 'ORIGINAL_POST';
       else if (post.__typename === 'Repost') postType = 'REPOST';
+      else if (post.__typename === 'Question') postType = 'QUESTION';
+      else if (post.__typename === 'Answer') postType = 'ANSWER';
     }
     if (!postType && post.target) {
       postType = 'REPOST';
     }
     if (!validTypes.includes(postType)) return null;
 
-    const username = post.user?.username || raw.user?.username || '';
-    if (!username) return null;
+    const rawUser = post.user || raw.user || null;
+    const username = rawUser?.username || '';
+    if (!username && depth === 0) return null;
+
+    const repostTarget =
+      depth < 2 && post.target && typeof post.target === 'object'
+        ? normalizePostItem(post.target, depth + 1)
+        : null;
 
     return {
       id: post.id,
       type: postType,
       username,
+      user: normalizeUserBrief(rawUser),
       content: post.content || '',
+      pictures: normalizePictures(post.pictures),
+      topic: post.topic
+        ? {
+            id: post.topic.id || '',
+            content: post.topic.content || ''
+          }
+        : null,
+      linkInfo: normalizeLinkInfo(post.linkInfo),
+      video: post.video
+        ? {
+            title: post.video.title || '',
+            type: post.video.type || '',
+            picUrl: post.video.image?.picUrl || post.video.image?.thumbnailUrl || ''
+          }
+        : null,
+      audio: post.audio
+        ? {
+            title: post.audio.title || '',
+            author: post.audio.author || '',
+            picUrl: post.audio.image?.picUrl || post.audio.image?.thumbnailUrl || ''
+          }
+        : null,
+      urlsInText: Array.isArray(post.urlsInText)
+        ? post.urlsInText.slice(0, 10).map((u) => ({
+            title: u.title || '',
+            url: u.url || u.originalUrl || '',
+            originalUrl: u.originalUrl || u.url || ''
+          }))
+        : [],
+      repostTarget,
       repostContent: post.target?.content || '',
       repostUsername: post.target?.user?.username || '',
       createdAt: post.createdAt || post.actionTime || raw.actionTime || '',
       actionTime: post.actionTime || raw.actionTime || post.createdAt || '',
       commentCount: typeof post.commentCount === 'number' ? post.commentCount : null,
-      likeCount: typeof post.likeCount === 'number' ? post.likeCount : null
+      likeCount: typeof post.likeCount === 'number' ? post.likeCount : null,
+      repostCount: typeof post.repostCount === 'number' ? post.repostCount : null,
+      shareCount: typeof post.shareCount === 'number' ? post.shareCount : null
     };
   }
 
@@ -168,11 +254,23 @@
     }
 
     const posts = [];
-    for (const item of candidates) {
+    const seen = new Set();
+    const visit = (item) => {
+      if (!item || typeof item !== 'object') return;
+      if (Array.isArray(item.items)) {
+        item.items.forEach(visit);
+      }
+      if (Array.isArray(item.messages)) {
+        item.messages.forEach(visit);
+      }
       const normalized = normalizePostItem(item);
-      if (normalized) {
+      if (normalized && !seen.has(normalized.id)) {
+        seen.add(normalized.id);
         posts.push(normalized);
       }
+    };
+    for (const item of candidates) {
+      visit(item);
     }
     return posts;
   }

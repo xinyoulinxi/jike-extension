@@ -1252,6 +1252,149 @@ class ApiService {
       nextLoadMoreKey
     };
   }
+
+  // 标准化单条帖子详情（兼容 REST 原帖/转发/回答及嵌套 target）
+  normalizePostDetail(raw, depth = 0) {
+    if (!raw || typeof raw !== 'object') return null;
+    const post = raw.data && raw.data.id ? raw.data : raw.item && raw.item.id ? raw.item : raw;
+    if (!post.id) return null;
+
+    const rawUser = post.user || null;
+    const avatar =
+      rawUser?.avatarImage?.smallPicUrl ||
+      rawUser?.avatarImage?.thumbnailUrl ||
+      rawUser?.avatarImage?.picUrl ||
+      rawUser?.profileImageUrl ||
+      rawUser?.avatar ||
+      '';
+
+    const pictures = Array.isArray(post.pictures)
+      ? post.pictures
+          .filter((p) => p && (p.picUrl || p.thumbnailUrl || p.middlePicUrl || p.smallPicUrl))
+          .slice(0, 9)
+          .map((p) => ({
+            picUrl: p.picUrl || p.middlePicUrl || p.thumbnailUrl || p.smallPicUrl || '',
+            thumbnailUrl: p.thumbnailUrl || p.smallPicUrl || p.middlePicUrl || p.picUrl || '',
+            middlePicUrl: p.middlePicUrl || p.picUrl || p.thumbnailUrl || '',
+            width: p.width || 0,
+            height: p.height || 0
+          }))
+      : [];
+
+    const repostTarget =
+      depth < 2 && (post.target || post.repostTarget)
+        ? this.normalizePostDetail(post.target || post.repostTarget, depth + 1)
+        : null;
+
+    return {
+      id: post.id,
+      type: post.type || (repostTarget ? 'REPOST' : 'ORIGINAL_POST'),
+      username: rawUser?.username || post.username || '',
+      user: rawUser
+        ? {
+            username: rawUser.username || '',
+            screenName: rawUser.screenName || rawUser.username || '未知用户',
+            briefIntro: rawUser.briefIntro || rawUser.bio || '',
+            avatar,
+            isVerified: Boolean(rawUser.isVerified),
+            verifyMessage: rawUser.verifyMessage || ''
+          }
+        : null,
+      content: post.content || '',
+      pictures,
+      topic: post.topic
+        ? {
+            id: post.topic.id || '',
+            content: post.topic.content || ''
+          }
+        : null,
+      linkInfo: post.linkInfo
+        ? {
+            title: post.linkInfo.title || '',
+            linkUrl: post.linkInfo.linkUrl || post.linkInfo.originalLinkUrl || '',
+            originalLinkUrl: post.linkInfo.originalLinkUrl || post.linkInfo.linkUrl || '',
+            pictureUrl: post.linkInfo.pictureUrl || '',
+            source: post.linkInfo.source || '',
+            abstract: post.linkInfo.abstract || post.linkInfo.description || ''
+          }
+        : null,
+      video: post.video
+        ? {
+            title: post.video.title || '',
+            type: post.video.type || '',
+            picUrl: post.video.image?.picUrl || post.video.picUrl || ''
+          }
+        : null,
+      audio: post.audio
+        ? {
+            title: post.audio.title || '',
+            author: post.audio.author || '',
+            picUrl: post.audio.image?.picUrl || post.audio.picUrl || ''
+          }
+        : null,
+      urlsInText: Array.isArray(post.urlsInText) ? post.urlsInText : [],
+      repostTarget,
+      createdAt: post.createdAt || post.actionTime || '',
+      likeCount: typeof post.likeCount === 'number' ? post.likeCount : 0,
+      commentCount: typeof post.commentCount === 'number' ? post.commentCount : 0,
+      repostCount: typeof post.repostCount === 'number' ? post.repostCount : 0,
+      shareCount: typeof post.shareCount === 'number' ? post.shareCount : 0
+    };
+  }
+
+  // 获取单条帖子的完整详情（带短时缓存与并发去重，支持原帖/转发/问答自动兜底）
+  async fetchPostDetail(postId, postType = 'ORIGINAL_POST') {
+    if (!postId) return null;
+    const cacheKey = `${postType || 'ORIGINAL_POST'}_${postId}`;
+    const now = Date.now();
+    const cached = ApiService.postDetailCache.get(cacheKey);
+    if (cached && now - cached.timestamp < 5 * 60 * 1000) {
+      return cached.detail;
+    }
+
+    if (ApiService.inFlightPostDetails.has(cacheKey)) {
+      return ApiService.inFlightPostDetails.get(cacheKey);
+    }
+
+    const endpointMap = {
+      REPOST: ['reposts/get', 'originalPosts/get'],
+      ANSWER: ['answers/get', 'originalPosts/get'],
+      QUESTION: ['questions/get', 'originalPosts/get'],
+      ORIGINAL_POST: ['originalPosts/get', 'reposts/get']
+    };
+    const endpoints = endpointMap[postType] || endpointMap.ORIGINAL_POST;
+
+    const promise = (async () => {
+      try {
+        for (const ep of endpoints) {
+          try {
+            const url = `https://api.ruguoapp.com/1.0/${ep}?id=${encodeURIComponent(postId)}`;
+            const response = await this.authedFetch(url, {
+              method: 'GET',
+              headers: {
+                Accept: 'application/json, text/plain, */*'
+              }
+            });
+            if (!response.ok) continue;
+            const json = await response.json();
+            const detail = this.normalizePostDetail(json);
+            if (detail) {
+              ApiService.postDetailCache.set(cacheKey, { timestamp: Date.now(), detail });
+              return detail;
+            }
+          } catch (e) {
+            // 尝试下一个端点
+          }
+        }
+        return null;
+      } finally {
+        ApiService.inFlightPostDetails.delete(cacheKey);
+      }
+    })();
+
+    ApiService.inFlightPostDetails.set(cacheKey, promise);
+    return promise;
+  }
 }
 
 // 静态共享状态（所有 ApiService 实例复用拦截到的 Token 与用户帖子缓存）
@@ -1260,6 +1403,8 @@ ApiService.capturedRefreshToken = null;
 ApiService.inFlightTokenRefresh = null;
 ApiService.userPostsCache = new Map();
 ApiService.inFlightUserPosts = new Map();
+ApiService.postDetailCache = new Map();
+ApiService.inFlightPostDetails = new Map();
 
 if (typeof window !== 'undefined') {
   window.addEventListener('message', (event) => {
